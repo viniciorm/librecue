@@ -373,6 +373,113 @@ test.describe("Phase 2 — Live Bidirectional Sync Between Spawned MCP Server (s
           connected: true,
           reqW: 1080
         });
+
+      // 6. Protección durante grabación activa: MCP NO puede modificar el texto que lee el usuario durante una grabación sin confirmación explícita
+      await mcp.callTool("configure_recording", {
+        projectId,
+        countdownSeconds: 0
+      });
+      await expect(page.getByTestId("countdown-select")).toHaveValue("0");
+      await page.getByTestId("start-recording-btn").click();
+      await expect(page.getByTestId("stop-recording-btn")).toBeVisible();
+
+      await expect
+        .poll(
+          async () => {
+            const st = await mcp.callTool<{ state: string }>("get_recording_status", { projectId });
+            return st.state;
+          },
+          { timeout: 4000 }
+        )
+        .toBe("recording");
+
+      // Intentar modificar el guion desde MCP en plena grabación -> debe fallar con [CONFLICT] y el texto en pantalla debe permanecer intacto
+      await expect(
+        mcp.callTool("update_script", {
+          projectId,
+          blocks: [
+            {
+              title: "Intrusión en plena toma",
+              paragraphs: ["ESTE TEXTO NO DEBE APARECER MIENTRAS EL USUARIO GRABA."]
+            }
+          ]
+        })
+      ).rejects.toThrow(/CONFLICT/);
+
+      await expect(page.locator(".prompter-paragraph").first()).toContainText(
+        "Primer párrafo creado desde el servidor MCP con el navegador cerrado."
+      );
+
+      // Detener grabación y confirmar guardado de prueba para pasar a validar resolución explícita de conflicto simultáneo en el editor
+      await page.waitForTimeout(600);
+      await page.getByTestId("stop-recording-btn").click();
+      await expect(page.getByTestId("review-take-panel")).toBeVisible();
+      await page.getByTestId("confirm-take-saved-btn").click();
+
+      // 7. Conflicto de edición simultánea sin sobrescritura silenciosa:
+      // El usuario edita un bloque en el navegador mientras llega un cambio divergente sin haber sincronizado aún -> aparece mcp-conflict-banner y conserva el texto local
+      await page.getByTestId("tab-editor").click();
+      const firstTextarea = page.getByTestId("block-textarea").first();
+
+      // Pausar temporalmente el envío para simular cruce en vuelo con una edición MCP simultánea
+      await page.evaluate(() => {
+        const origSend = WebSocket.prototype.send;
+        (window as unknown as { __origWsSend: typeof origSend }).__origWsSend = origSend;
+        WebSocket.prototype.send = function (data) {
+          if (
+            typeof data === "string" &&
+            (data.includes("client_project_updated") || data.includes("client_status_updated"))
+          ) {
+            return;
+          }
+          return origSend.call(this, data);
+        };
+      });
+
+      await firstTextarea.fill("Texto escrito por el humano que JAMÁS debe perderse en silencio.");
+
+      // Mientras el cambio del humano aún no llegó al servidor, MCP escribe una versión distinta
+      await mcp.callTool("update_script", {
+        projectId,
+        blocks: [
+          {
+            title: "1. Versión concurrente MCP",
+            paragraphs: ["Versión propuesta simultáneamente por el asistente MCP."]
+          }
+        ]
+      });
+
+      // El navegador recibe project_upserted de MCP pero DETECTA el trabajo local sin sincronizar: NO sobrescribe el textarea y muestra el banner de resolución
+      await expect(page.getByTestId("mcp-conflict-banner")).toBeVisible();
+      await expect(firstTextarea).toHaveValue(
+        "Texto escrito por el humano que JAMÁS debe perderse en silencio."
+      );
+
+      // Restaurar WebSocket y elegir «Guardar copia local y aplicar MCP» para comprobar que se conservan AMBAS versiones (0 % pérdida)
+      await page.evaluate(() => {
+        const orig = (window as unknown as { __origWsSend?: typeof WebSocket.prototype.send })
+          .__origWsSend;
+        if (orig) {
+          WebSocket.prototype.send = orig;
+        }
+      });
+
+      await page.getByTestId("mcp-conflict-fork-local").click();
+      await expect(page.getByTestId("mcp-conflict-banner")).toHaveCount(0);
+      await expect(page.getByTestId("block-textarea").first()).toHaveValue(
+        "Versión propuesta simultáneamente por el asistente MCP."
+      );
+
+      // Verificar en el servidor MCP que existen ambos proyectos: el original con la versión MCP y la copia local con el texto del humano
+      await expect
+        .poll(
+          async () => {
+            const list = await mcp.callTool<{ projects: Array<{ name: string }> }>("list_projects");
+            return list.projects.length;
+          },
+          { timeout: 5000 }
+        )
+        .toBe(2);
     } finally {
       mcp.close();
       await rm(tempDataDir, { recursive: true, force: true }).catch(() => undefined);

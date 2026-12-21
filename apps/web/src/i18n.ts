@@ -126,6 +126,13 @@ export const UI_STRINGS = {
     prompterShowTitles: "Mostrar títulos de bloques",
     prompterShowNotes: "Mostrar notas escénicas",
     mcpConnectedBadge: "MCP sincronizado (127.0.0.1)",
+    mcpRecordingHoldTitle:
+      "Cambio externo desde MCP retenido para proteger tu lectura durante la grabación.",
+    mcpConflictHoldTitle:
+      "Edición simultánea detectada con MCP. Tu trabajo local está intacto: elige cómo resolverlo.",
+    mcpAcceptRemoteBtn: "Aplicar versión MCP",
+    mcpKeepLocalBtn: "Conservar mi versión",
+    mcpForkAndAcceptBtn: "Guardar copia local y aplicar MCP",
     wakeLockActive: "Pantalla activa (Wake Lock)",
     eyeLineHint: "Zona de lectura cercana a la cámara",
     emptyBlockPlaceholder: "(Este bloque aún no tiene texto. Edítalo en «Editor de guion».)",
@@ -344,6 +351,13 @@ export const UI_STRINGS = {
     prompterShowTitles: "Show block titles",
     prompterShowNotes: "Show stage notes",
     mcpConnectedBadge: "MCP synced (127.0.0.1)",
+    mcpRecordingHoldTitle:
+      "External MCP change held back to protect your on-screen text during recording.",
+    mcpConflictHoldTitle:
+      "Simultaneous edit conflict detected with MCP. Your local work is intact — choose how to resolve.",
+    mcpAcceptRemoteBtn: "Apply MCP version",
+    mcpKeepLocalBtn: "Keep my version",
+    mcpForkAndAcceptBtn: "Save local copy & apply MCP",
     wakeLockActive: "Screen awake (Wake Lock)",
     eyeLineHint: "Camera-level reading zone",
     emptyBlockPlaceholder: "(This block has no text yet. Add lines in “Script Editor”.)",

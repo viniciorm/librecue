@@ -42,6 +42,7 @@ export interface ExtendedRecordingStatus extends RecordingStatus {
   connectedBrowserClients: number;
   bridgeRole: "leader" | "proxy";
   bridgePort: number;
+  hasUnsyncedLocalEdits?: boolean;
 }
 
 export interface OpenPrompterBackend {
@@ -86,14 +87,16 @@ const ClientStatusPayloadSchema = z.object({
   activeProjectId: z.string().max(64).nullable(),
   activeBlockId: z.string().max(64).nullable(),
   elapsedSeconds: z.number().nonnegative(),
-  diagnostics: MediaStreamDiagnosticsSchema.nullable()
+  diagnostics: MediaStreamDiagnosticsSchema.nullable(),
+  hasUnsyncedLocalEdits: z.boolean().optional()
 });
 
 const InboundWsMessageSchema = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("client_project_updated"),
     project: ProjectSchema,
-    expectedUpdatedAt: z.string().optional()
+    expectedUpdatedAt: z.string().optional(),
+    forceOverwrite: z.boolean().optional()
   }),
   z.object({
     type: z.literal("client_status_updated"),
@@ -204,8 +207,11 @@ interface ClientTabTelemetry {
   activeBlockId: string | null;
   elapsedSeconds: number;
   diagnostics: MediaStreamDiagnostics | null;
+  hasUnsyncedLocalEdits: boolean;
   updatedAtMs: number;
 }
+
+const MAX_CONCURRENT_WS_CLIENTS = 16;
 
 /**
  * Servidor Líder del Puente Loopback (`127.0.0.1`):
@@ -316,9 +322,13 @@ export class LoopbackBridgeLeader {
       idle: 1
     };
 
+    let anyUnsyncedForProject = false;
     for (const item of this.tabTelemetry.values()) {
       if (projectId && item.activeProjectId && item.activeProjectId !== projectId) {
         continue;
+      }
+      if (item.hasUnsyncedLocalEdits && (!projectId || item.activeProjectId === projectId)) {
+        anyUnsyncedForProject = true;
       }
       if (
         !best ||
@@ -338,7 +348,8 @@ export class LoopbackBridgeLeader {
       diagnostics: best?.diagnostics ?? null,
       connectedBrowserClients: this.wsClients.size,
       bridgeRole: "leader",
-      bridgePort: this.boundPort
+      bridgePort: this.boundPort,
+      hasUnsyncedLocalEdits: anyUnsyncedForProject
     };
   }
 
@@ -716,6 +727,12 @@ export class LoopbackBridgeLeader {
       return;
     }
 
+    if (this.wsClients.size >= MAX_CONCURRENT_WS_CLIENTS) {
+      socket.write("HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\n\r\n");
+      socket.destroy();
+      return;
+    }
+
     const clientId = `ws-${randomBytes(6).toString("hex")}`;
     const conn = acceptWebSocketUpgrade(req, socket, head, clientId, {
       onMessage: (c, rawText) => {
@@ -735,6 +752,7 @@ export class LoopbackBridgeLeader {
       activeBlockId: null,
       elapsedSeconds: 0,
       diagnostics: null,
+      hasUnsyncedLocalEdits: false,
       updatedAtMs: Date.now()
     });
 
@@ -779,7 +797,12 @@ export class LoopbackBridgeLeader {
 
     if (msg.type === "client_status_updated") {
       this.tabTelemetry.set(conn.id, {
-        ...msg.status,
+        state: msg.status.state,
+        activeProjectId: msg.status.activeProjectId,
+        activeBlockId: msg.status.activeBlockId,
+        elapsedSeconds: msg.status.elapsedSeconds,
+        diagnostics: msg.status.diagnostics,
+        hasUnsyncedLocalEdits: msg.status.hasUnsyncedLocalEdits ?? false,
         updatedAtMs: Date.now()
       });
       return;
@@ -787,9 +810,20 @@ export class LoopbackBridgeLeader {
 
     if (msg.type === "client_project_updated") {
       try {
-        const saved = await this.store.saveProject(msg.project, {
-          ...(msg.expectedUpdatedAt ? { expectedUpdatedAt: msg.expectedUpdatedAt } : {})
-        });
+        const saved = await this.store.saveProject(
+          msg.project,
+          !msg.forceOverwrite && msg.expectedUpdatedAt
+            ? { expectedUpdatedAt: msg.expectedUpdatedAt }
+            : undefined
+        );
+        const existingTel = this.tabTelemetry.get(conn.id);
+        if (existingTel && existingTel.activeProjectId === saved.id) {
+          this.tabTelemetry.set(conn.id, {
+            ...existingTel,
+            hasUnsyncedLocalEdits: false,
+            updatedAtMs: Date.now()
+          });
+        }
         this.broadcastProjectUpsert(saved, "browser", conn.id);
         conn.sendText(
           JSON.stringify({

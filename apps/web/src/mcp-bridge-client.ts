@@ -9,7 +9,13 @@ export type BridgeNavigationView = "prompter" | "studio" | "editor";
 
 export interface McpBridgeClientCallbacks {
   onConnectionChange: (connected: boolean) => void;
-  onRemoteProjectUpsert: (project: Project) => void;
+  onRemoteProjectUpsert: (project: Project, source?: "mcp" | "browser") => void;
+  onProjectAck: (params: { projectId: string; updatedAt: string }) => void;
+  onRemoteSyncConflict: (params: {
+    projectId: string;
+    serverProject: Project;
+    message: string;
+  }) => void;
   onRemoteNavigate: (params: {
     projectId: string;
     blockId?: string;
@@ -23,6 +29,7 @@ export interface BrowserLiveTelemetry {
   activeBlockId: string | null;
   elapsedSeconds: number;
   diagnostics: MediaStreamDiagnostics | null;
+  hasUnsyncedLocalEdits?: boolean;
 }
 
 const SESSION_TOKEN_STORAGE_KEY = "openprompter.mcp.bridgeToken";
@@ -33,7 +40,7 @@ const SESSION_TOKEN_STORAGE_KEY = "openprompter.mcp.bridgeToken";
  * REGLA ESTRICTA DE AISLAMIENTO Y AUTONOMÍA:
  * - Si la aplicación se abre desde `openprompter.html` (`file://`), en un dominio público HTTPS
  *   o en un servidor local SIN `#bridgeToken=<token>` (ni sesión previa autenticada en esa pestaña),
- *   `isEligibleAndConfigured()` devuelve `false` y este cliente NO realiza NINGUNA conexión HTTP ni WebSocket.
+ *   `discoverFromLocation()` devuelve `{ active: false }` y este cliente NO realiza NINGUNA conexión HTTP ni WebSocket.
  */
 export class McpBridgeClient {
   private readonly callbacks: McpBridgeClientCallbacks;
@@ -78,7 +85,6 @@ export class McpBridgeClient {
       return { active: false };
     }
 
-    // Extraer parámetros de navegación opcionales de query (?project=...&view=...)
     const searchParams = new URLSearchParams(search);
     const qProj = searchParams.get("project")?.trim() || undefined;
     const qBlock = searchParams.get("block")?.trim() || undefined;
@@ -88,7 +94,6 @@ export class McpBridgeClient {
         ? qViewRaw
         : undefined;
 
-    // Extraer token efímero desde el fragmento (#bridgeToken=...) para que no quede expuesto en URL
     let discoveredToken: string | null = null;
     if (hash && hash.length > 1) {
       const hashParams = new URLSearchParams(hash.slice(1));
@@ -231,17 +236,22 @@ export class McpBridgeClient {
     };
   }
 
-  pushProjectUpdate(project: Project, expectedUpdatedAt?: string): void {
+  pushProjectUpdate(
+    project: Project,
+    options?: { expectedUpdatedAt?: string; forceOverwrite?: boolean }
+  ): boolean {
     if (!this.token || !this.ws || this.ws.readyState !== WebSocket.OPEN) {
-      return;
+      return false;
     }
     this.ws.send(
       JSON.stringify({
         type: "client_project_updated",
         project,
-        ...(expectedUpdatedAt ? { expectedUpdatedAt } : {})
+        ...(options?.expectedUpdatedAt ? { expectedUpdatedAt: options.expectedUpdatedAt } : {}),
+        ...(options?.forceOverwrite ? { forceOverwrite: true } : {})
       })
     );
+    return true;
   }
 
   pushStatusUpdate(telemetry: BrowserLiveTelemetry): void {
@@ -288,7 +298,7 @@ export class McpBridgeClient {
       this.reconnectTimer = null;
       void this.fetchCanonicalProjects().then((projects) => {
         for (const p of projects) {
-          this.callbacks.onRemoteProjectUpsert(p);
+          this.callbacks.onRemoteProjectUpsert(p, "mcp");
         }
       });
       this.connectWebSocket();
@@ -303,18 +313,39 @@ export class McpBridgeClient {
       return;
     }
 
+    if (
+      parsed.type === "project_ack" &&
+      typeof parsed.projectId === "string" &&
+      typeof parsed.updatedAt === "string"
+    ) {
+      this.callbacks.onProjectAck({
+        projectId: parsed.projectId,
+        updatedAt: parsed.updatedAt
+      });
+      return;
+    }
+
     if (parsed.type === "project_upserted" && parsed.project) {
       const check = ProjectSchema.safeParse(parsed.project);
       if (check.success) {
-        this.callbacks.onRemoteProjectUpsert(check.data);
+        const src = parsed.source === "browser" ? "browser" : "mcp";
+        this.callbacks.onRemoteProjectUpsert(check.data, src);
       }
       return;
     }
 
-    if (parsed.type === "sync_conflict" && parsed.serverProject) {
+    if (
+      parsed.type === "sync_conflict" &&
+      typeof parsed.projectId === "string" &&
+      parsed.serverProject
+    ) {
       const check = ProjectSchema.safeParse(parsed.serverProject);
       if (check.success) {
-        this.callbacks.onRemoteProjectUpsert(check.data);
+        this.callbacks.onRemoteSyncConflict({
+          projectId: parsed.projectId,
+          serverProject: check.data,
+          message: typeof parsed.message === "string" ? parsed.message : "Sync conflict detected"
+        });
       }
       return;
     }

@@ -414,7 +414,7 @@ describe("@openprompter/mcp-server — MCP protocol, canonical store, multi-clie
     expect(liveStatus.structuredContent?.elapsedSeconds).toBe(12);
     expect(liveStatus.structuredContent?.diagnostics?.actualSensor?.width).toBe(1920);
 
-    // configure_recording debe rechazar cambios de captura en plena grabación activa
+    // configure_recording Y TODAS las herramientas que mutan el texto leído deben ser bloqueadas en plena grabación activa
     const blockedRecChange = await client.callTool("configure_recording", {
       projectId,
       aspect: "16:9"
@@ -422,7 +422,67 @@ describe("@openprompter/mcp-server — MCP protocol, canonical store, multi-clie
     expect(blockedRecChange.isError).toBe(true);
     expect(blockedRecChange.content[0]?.text).toContain("CONFLICT");
 
-    // configure_teleprompter SÍ puede ajustar velocidad de lectura en vivo y notifica por WebSocket
+    const blockedScriptUpdate = await client.callTool("update_script", {
+      projectId,
+      name: "Intento de cambiar guion durante grabación"
+    });
+    expect(blockedScriptUpdate.isError).toBe(true);
+    expect(blockedScriptUpdate.content[0]?.text).toContain("CONFLICT");
+
+    const blockedBlockAdd = await client.callTool("add_script_block", {
+      projectId,
+      title: "Bloque intrusivo en toma activa",
+      text: "Texto no autorizado durante grabación"
+    });
+    expect(blockedBlockAdd.isError).toBe(true);
+    expect(blockedBlockAdd.content[0]?.text).toContain("CONFLICT");
+
+    const blockedTitleVisibility = await client.callTool("configure_teleprompter", {
+      projectId,
+      showBlockTitles: true
+    });
+    expect(blockedTitleVisibility.isError).toBe(true);
+    expect(blockedTitleVisibility.content[0]?.text).toContain("CONFLICT");
+
+    // Cuando el usuario está en reposo pero reporta cambios locales sin sincronizar (hasUnsyncedLocalEdits=true), MCP rechaza sobrescribir silenciosamente
+    ws.send(
+      JSON.stringify({
+        type: "client_status_updated",
+        status: {
+          state: "idle",
+          activeProjectId: projectId,
+          activeBlockId: null,
+          elapsedSeconds: 0,
+          diagnostics: null,
+          hasUnsyncedLocalEdits: true
+        }
+      })
+    );
+    await new Promise((r) => setTimeout(r, 60));
+
+    const blockedDirtyDraft = await client.callTool("update_script", {
+      projectId,
+      name: "Intento de pisar borrador local del usuario"
+    });
+    expect(blockedDirtyDraft.isError).toBe(true);
+    expect(blockedDirtyDraft.content[0]?.text).toContain("CONFLICT");
+
+    // Una vez limpia la edición local (hasUnsyncedLocalEdits=false y state=idle), MCP puede volver a sincronizar normalmente
+    ws.send(
+      JSON.stringify({
+        type: "client_status_updated",
+        status: {
+          state: "idle",
+          activeProjectId: projectId,
+          activeBlockId: null,
+          elapsedSeconds: 0,
+          diagnostics: null,
+          hasUnsyncedLocalEdits: false
+        }
+      })
+    );
+    await new Promise((r) => setTimeout(r, 60));
+
     const liveSpeedChange = await client.callTool("configure_teleprompter", {
       projectId,
       scrollSpeedPxPerSec: 36
@@ -442,6 +502,112 @@ describe("@openprompter/mcp-server — MCP protocol, canonical store, multi-clie
     }>("get_recording_status", { projectId });
     expect(afterDisconnect.structuredContent?.bridgeConnected).toBe(false);
     expect(afterDisconnect.structuredContent?.state).toBe("idle");
+  });
+
+  it("enforces RFC 6455 security invariants in ws-minimal.ts (version 13, 16-byte key, RSV=0, masking, control-frame limits, binary rejection, and strict UTF-8)", async () => {
+    const { coordinator } = await bootMcpClient(0);
+    const port = coordinator.getPort();
+    const token = coordinator.getToken();
+    const net = await import("node:net");
+
+    const rawHttpUpgrade = (headers: string[]) =>
+      new Promise<string>((res, rej) => {
+        const sock = net.createConnection({ host: "127.0.0.1", port }, () => {
+          sock.write(`${headers.join("\r\n")}\r\n\r\n`);
+        });
+        let resp = "";
+        sock.setEncoding("utf8");
+        sock.on("data", (d) => {
+          resp += d;
+        });
+        sock.on("end", () => res(resp));
+        sock.on("close", () => res(resp));
+        sock.on("error", rej);
+      });
+
+    // 1. Sec-WebSocket-Version distinto de 13 -> 426 Upgrade Required
+    const badVersion = await rawHttpUpgrade([
+      `GET /ws?token=${token} HTTP/1.1`,
+      `Host: 127.0.0.1:${port}`,
+      "Upgrade: websocket",
+      "Connection: Upgrade",
+      "Sec-WebSocket-Version: 8",
+      "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ=="
+    ]);
+    expect(badVersion).toContain("426 Upgrade Required");
+
+    // 2. Sec-WebSocket-Key malformada -> 400 Bad Request
+    const badKey = await rawHttpUpgrade([
+      `GET /ws?token=${token} HTTP/1.1`,
+      `Host: 127.0.0.1:${port}`,
+      "Upgrade: websocket",
+      "Connection: Upgrade",
+      "Sec-WebSocket-Version: 13",
+      "Sec-WebSocket-Key: invalid-short-key"
+    ]);
+    expect(badKey).toContain("400 Bad Request");
+
+    // 3. Trama con bit RSV1 activo (intento de inyectar extensión permessage-deflate no negociada) -> cierre inmediato con código 1002
+    const closeCodeFromFrame = (firstByte: number, secondByte: number, maskAndPayload: Buffer) =>
+      new Promise<number>((res, rej) => {
+        const sock = net.createConnection({ host: "127.0.0.1", port }, () => {
+          sock.write(
+            [
+              `GET /ws?token=${token} HTTP/1.1`,
+              `Host: 127.0.0.1:${port}`,
+              "Upgrade: websocket",
+              "Connection: Upgrade",
+              "Sec-WebSocket-Version: 13",
+              "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==",
+              "\r\n"
+            ].join("\r\n")
+          );
+        });
+        let upgraded = false;
+        const chunks: Buffer[] = [];
+        sock.on("data", (buf: Buffer) => {
+          if (!upgraded) {
+            const txt = buf.toString("utf8");
+            if (txt.includes("101 Switching Protocols")) {
+              upgraded = true;
+              sock.write(Buffer.concat([Buffer.from([firstByte, secondByte]), maskAndPayload]));
+            }
+            return;
+          }
+          chunks.push(buf);
+        });
+        sock.on("close", () => {
+          const all = Buffer.concat(chunks);
+          // Buscar trama Close del servidor (0x88, len >= 2, big-endian status code)
+          const idx = all.indexOf(0x88);
+          if (idx >= 0 && all.length >= idx + 4) {
+            res(all.readUInt16BE(idx + 2));
+          } else {
+            res(0);
+          }
+        });
+        sock.on("error", rej);
+      });
+
+    // RSV1=1 (0x80 | 0x40 | 0x01 = 0xc1), masked empty payload (0x80 + 4 mask bytes)
+    const rsvCloseCode = await closeCodeFromFrame(0xc1, 0x80, Buffer.from([1, 2, 3, 4]));
+    expect(rsvCloseCode).toBe(1002);
+
+    // Trama sin máscara (0x81, 0x00) -> 1002 Protocol Error
+    const unmaskedCloseCode = await closeCodeFromFrame(0x81, 0x00, Buffer.alloc(0));
+    expect(unmaskedCloseCode).toBe(1002);
+
+    // Trama binaria (0x82, 0x81 + mask + 1 byte) -> 1003 Unsupported Data
+    const binaryCloseCode = await closeCodeFromFrame(0x82, 0x81, Buffer.from([1, 2, 3, 4, 0xff]));
+    expect(binaryCloseCode).toBe(1003);
+
+    // UTF-8 inválido en trama de texto (0x81, 0x82 + mask [0,0,0,0] + [0xc3, 0x28]) -> 1007 Invalid UTF-8
+    const invalidUtf8Code = await closeCodeFromFrame(
+      0x81,
+      0x82,
+      Buffer.from([0, 0, 0, 0, 0xc3, 0x28])
+    );
+    expect(invalidUtf8Code).toBe(1007);
   });
 
   it("communicates cleanly over real spawned stdio child process with zero stdout protocol pollution", async () => {

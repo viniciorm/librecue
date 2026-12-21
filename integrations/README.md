@@ -66,8 +66,48 @@ Se diferencia estrictamente entre integraciones **verificadas mediante ejecució
 
 ---
 
-## 4. Controles de Seguridad Comunes
+## 4. Guía Paso a Paso para Probar la Integración desde OpenAI Codex
+
+Cuando tengas instalado **OpenAI Codex CLI** (`npm install -g @openai/codex` o binario oficial `codex`), puedes conectar Codex al mismo almacén canónico `~/.openprompter/projects/` (incluso en paralelo con Antigravity gracias al coordinador **Líder/Proxy** en `127.0.0.1:43110`):
+
+### Opción A — Registro rápido por CLI de Codex
+En **PowerShell (Windows)**:
+```powershell
+codex mcp add openprompter --env OPENPROMPTER_BIND_HOST=127.0.0.1 --env OPENPROMPTER_PORT=43110 -- node "<ABSOLUTE_PATH_TO_REPO>\packages\mcp-server\dist\index.js"
+```
+
+En **macOS / Linux**:
+```bash
+codex mcp add openprompter --env OPENPROMPTER_BIND_HOST=127.0.0.1 --env OPENPROMPTER_PORT=43110 -- node "/ruta/absoluta/a/openprompter/packages/mcp-server/dist/index.js"
+```
+
+### Opción B — Configuración declarativa en `~/.codex/config.toml` (Windows: `%USERPROFILE%\.codex\config.toml`)
+```toml
+[mcp_servers.openprompter]
+command = "node"
+args = ["<ABSOLUTE_PATH_TO_REPO>/packages/mcp-server/dist/index.js"]
+
+[mcp_servers.openprompter.env]
+OPENPROMPTER_BIND_HOST = "127.0.0.1"
+OPENPROMPTER_PORT = "43110"
+```
+
+### Activar también la Agent Skill portable en Codex
+- Si ejecutas `codex` **dentro de este repositorio**, Codex puede leer directamente `skills/openprompter/SKILL.md`.
+- Para habilitarla globalmente en cualquier carpeta de trabajo de Codex, copia la carpeta `skills/openprompter` a `~/.codex/skills/openprompter` (en Windows: `%USERPROFILE%\.codex\skills\openprompter\SKILL.md`).
+
+### Verificación rápida en Codex
+1. Comprobar que el servidor aparece registrado:
+   ```bash
+   codex mcp list
+   ```
+2. Iniciar `codex` y enviar el siguiente prompt de prueba real sobre el proyecto existente:
+   > *"Usa las herramientas MCP de openprompter para listar los proyectos disponibles, inspeccionar «Presentación de OpenPrompter», estimar su duración actual y añadir un bloque final breve de cierre de 15 segundos sin activar dispositivos."*
+
+---
+
+## 5. Controles de Seguridad Comunes
 
 1. **`stdio` limpio y aislado:** Todo registro operativo va a `process.stderr`; `stdout` transporta únicamente mensajes JSON-RPC 2.0.
 2. **Loopback exclusivo (`127.0.0.1`):** El servidor rechaza arrancar si `OPENPROMPTER_BIND_HOST` es distinto de `127.0.0.1` (p. ej. `0.0.0.0`), valida `Host` contra DNS Rebinding, valida `Origin` contra CSRF y exige token aleatorio de 256 bits en `/api/*` y `/ws`.
-3. **Control humano obligatorio de cámara y micrófono:** Ninguna herramienta MCP activa `getUserMedia` ni inicia `MediaRecorder`. `open_teleprompter` deja la interfaz preparada para que la persona usuaria revise los parámetros y autorice físicamente la grabación.
+3. **Control humano obligatorio y protección durante grabación:** Ninguna herramienta MCP activa `getUserMedia`, inicia `MediaRecorder` ni puede alterar sin confirmación explícita el texto que el usuario está leyendo durante una grabación activa (`recording` / `countdown`).

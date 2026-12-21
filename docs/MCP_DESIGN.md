@@ -106,5 +106,40 @@ Desde Fase 1 (`UX-002`), `ProjectSchema` (`TeleprompterPreferencesSchema` + `Rec
    - Ninguna herramienta acepta rutas del sistema de archivos (`path`, `filePath`). Todos los identificadores (`projectId`, `blockId`) se validan con expresiones regulares estrictas (`^[a-zA-Z0-9_-]{1,64}$`) dentro del directorio aislado de datos de OpenPrompter.
 3. **Protección contra DNS Rebinding y CSRF Local:**
    - El servidor HTTP/WebSocket del puente rechaza inmediatamente cualquier petición cuya cabecera `Host` no sea `127.0.0.1:<puerto>` o `localhost:<puerto>`.
-   - Rechaza cualquier cabecera `Origin` ajena a `http://127.0.0.1:<puerto>` (salvo emparejamiento explícito autorizado por el usuario con código único).
-   - Requiere token criptográfico aleatorio (`256 bits`) generado al arrancar la sesión local.
+   - Rechaza cualquier cabecera `Origin` ajena a `http://127.0.0.1:<puerto>` o `http://localhost:<puerto>`.
+   - Requiere token criptográfico aleatorio (`256 bits`) comparado en tiempo constante (`timingSafeEqual`) y purga `#bridgeToken` de `window.location` en el primer ciclo síncrono de arranque.
+
+---
+
+## 6. Manejo de Conflictos Concurrentes y Protección del Texto durante la Grabación
+
+Para garantizar **cero sobrescrituras silenciosas** y **cero alteraciones no autorizadas del texto leído en cámara**, OpenPrompter aplica dos barreras complementarias:
+
+1. **Barrera en `@openprompter/mcp-server` (`server.ts` + `store.ts`):**
+   - **Timestamps estrictamente monótonos (`nextMonotonicTimestamp`):** Cada mutación incrementa garantizadamente `updatedAt` (incluso dentro del mismo milisegundo), haciendo determinista la validación `expectedUpdatedAt`.
+   - **Bloqueo durante grabación o cuenta regresiva:** Si la telemetría viva del navegador reporta `state === "recording"` o `state === "countdown"` en el proyecto activo, el servidor rechaza con `[CONFLICT]` cualquier llamada a `create_script`, `update_script`, `add_script_block`, `reorder_script_blocks`, `configure_recording` o cambios de elementos textuales visibles (`showBlockTitles`, `showBlockNotes`, `continuousBlocks`).
+   - **Bloqueo ante borrador local activo (`hasUnsyncedLocalEdits`):** Apenas el usuario escribe en un campo del navegador (incluso antes de cumplirse el *debounce* de `180 ms`), la pestaña notifica `hasUnsyncedLocalEdits: true` y el servidor MCP rechaza mutaciones concurrentes con `[CONFLICT]` pidiendo al asistente coordinar con el usuario.
+2. **Barrera en el Navegador (`apps/web/src/app.ts`):**
+   - Cada envío `client_project_updated` adjunta `expectedUpdatedAt` con la última revisión confirmada (`project_ack`). Si el servidor detecta una escritura intermedia, responde `sync_conflict` sin pisar ninguno de los dos estados.
+   - Si llega un `project_upserted` remoto mientras el usuario está **grabando / en cuenta regresiva** (`reason = "recording"`) o mientras tiene **ediciones locales pendientes / divergencia offline** (`reason = "conflict"`), la interfaz **congela intacto el texto del usuario** y muestra el aviso no intrusivo `mcp-conflict-banner` con tres opciones explícitas:
+     - **Conservar mi versión** (sincroniza la versión humana como canónica).
+     - **Aplicar versión MCP** (adopta explícitamente la propuesta del asistente).
+     - **Guardar copia local y aplicar MCP** (clona el trabajo local en un nuevo proyecto `"(Copia local)"` y aplica la versión MCP al proyecto original, con `0 %` de riesgo de pérdida).
+
+---
+
+## 7. Evaluación de `ws-minimal.ts` frente a Bibliotecas Externas (`ws`)
+
+El módulo `packages/mcp-server/src/ws-minimal.ts` implementa el subconjunto exacto de RFC 6455 necesario para mensajería JSON UTF-8 sobre `127.0.0.1`, evitando añadir dependencias de red de terceros al servidor MCP. Sus límites de seguridad auditados y probados en `packages/mcp-server/test/mcp-server.test.ts` son:
+
+| Control RFC 6455 / DoS | Límite aplicado en `ws-minimal.ts` y `bridge.ts` | Respuesta ante violación |
+| :--- | :--- | :--- |
+| Alcance de red y autenticación previa | Solo `127.0.0.1`, `Host` validado, `Origin` loopback y token Bearer de `256 bits` antes del handshake `101` | `401` / `403` y cierre TCP inmediato |
+| Versión y clave de handshake | `Sec-WebSocket-Version === "13"` y `Sec-WebSocket-Key` base64 de 16 bytes (`/^[A-Za-z0-9+/]{22}==$/`) | `426 Upgrade Required` / `400 Bad Request` |
+| Extensiones / compresión (`RSV1..3`) | No se negocia `permessage-deflate`; `RSV1 \| RSV2 \| RSV3` debe ser `0` (elimina vectores zip-bomb) | Cierre `1002 Protocol Error` |
+| Enmascaramiento de cliente (§5.1) | Bit `MASK=1` obligatorio en toda trama entrante | Cierre `1002 Protocol Error` |
+| Tramas de control (`0x08..0x0a`, §5.5) | Prohibida la fragmentación (`FIN=1`), `payload <= 125` bytes y códigos de cierre RFC 6455 válidos | Cierre `1002 Protocol Error` |
+| Tipos de datos y fragmentación (§5.4) | Solo texto UTF-8 (`0x01`, `0x00`) con máquina de estados estricta; rechazo de binarios (`0x02`) y opcodes reservados | Cierre `1003 Unsupported Data` / `1002` |
+| Integridad UTF-8 (§8.1) | `TextDecoder("utf-8", { fatal: true })` en texto y motivos de cierre | Cierre `1007 Invalid Payload Data` |
+| Límites de memoria y concurrencia | Máximo `2 MB` por trama o mensaje fragmentado acumulado (`buffer` liberado al instante) y máximo `16` clientes WS simultáneos | Cierre `1009 Message Too Big` / `503` |
+| Detección de sockets huérfanos | Latido `Ping` del servidor cada `25 s` (`unref()`) con cierre tras `2` intervalos sin respuesta | Cierre `1001 Going Away` |

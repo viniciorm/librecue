@@ -101,8 +101,15 @@ export function createEmptyProject(params?: {
   };
 }
 
-export function touchProject(project: Project, patch: Partial<Project>): Project {
-  const now = new Date().toISOString();
+export function nextMonotonicTimestamp(previousIso?: string): string {
+  const prevMs = previousIso ? Date.parse(previousIso) : Number.NaN;
+  const candidateMs = Date.now();
+  const nextMs = Number.isFinite(prevMs) ? Math.max(candidateMs, prevMs + 1) : candidateMs;
+  return new Date(nextMs).toISOString();
+}
+
+export function touchProject(project: Project, patch: Partial<Project> = {}): Project {
+  const now = nextMonotonicTimestamp(project.updatedAt);
   return {
     ...project,
     ...patch,

@@ -120,6 +120,35 @@ function normalizeParagraphsInput(paragraphs?: string[], text?: string): string[
   return [];
 }
 
+async function assertSafeForMcpProjectMutation(
+  backend: OpenPrompterBackend,
+  projectId: string,
+  options: { mutatesRenderedTextOrCapture: boolean }
+): Promise<void> {
+  const liveStatus = await backend.getRecordingStatus(projectId);
+  const isTargetProjectActive = liveStatus.activeProjectId === projectId;
+
+  // 1. Bloqueo absoluto de modificación del texto leído o parámetros de captura durante cuenta regresiva o grabación activa
+  if (
+    options.mutatesRenderedTextOrCapture &&
+    isTargetProjectActive &&
+    (liveStatus.state === "recording" || liveStatus.state === "countdown")
+  ) {
+    throw new StoreError(
+      "CONFLICT",
+      `Cannot modify the spoken script or capture settings while project "${projectId}" is in active recording/countdown (state="${liveStatus.state}"). Text on screen is protected during recording and requires explicit user confirmation.`
+    );
+  }
+
+  // 2. Protección contra sobrescrituras silenciosas cuando el usuario tiene cambios locales sin sincronizar o un conflicto pendiente en el navegador
+  if (isTargetProjectActive && liveStatus.hasUnsyncedLocalEdits) {
+    throw new StoreError(
+      "CONFLICT",
+      `User currently has unsynchronized or conflicting edits open in the browser for project "${projectId}". Ask the user to finish or resolve their browser edit before mutating via MCP.`
+    );
+  }
+}
+
 /**
  * Construye una instancia oficial `McpServer` (`@modelcontextprotocol/server` v2.6)
  * conectada al backend real (`BridgeCoordinator` + `CanonicalProjectStore` + WebSocket `127.0.0.1`).
@@ -419,6 +448,9 @@ export function createOpenPrompterMcpServer(backend: OpenPrompterBackend): McpSe
     },
     async (args) => {
       try {
+        await assertSafeForMcpProjectMutation(backend, args.projectId, {
+          mutatesRenderedTextOrCapture: true
+        });
         const updated = await backend.mutateProject(
           args.projectId,
           (current) => {
@@ -554,6 +586,9 @@ export function createOpenPrompterMcpServer(backend: OpenPrompterBackend): McpSe
     },
     async (args) => {
       try {
+        await assertSafeForMcpProjectMutation(backend, args.projectId, {
+          mutatesRenderedTextOrCapture: true
+        });
         const updated = await backend.mutateProject(
           args.projectId,
           (current) => {
@@ -672,6 +707,9 @@ export function createOpenPrompterMcpServer(backend: OpenPrompterBackend): McpSe
     },
     async (args) => {
       try {
+        await assertSafeForMcpProjectMutation(backend, args.projectId, {
+          mutatesRenderedTextOrCapture: true
+        });
         let createdBlockOut: z.infer<typeof ScriptBlockSchema> | null = null;
         const updated = await backend.mutateProject(
           args.projectId,
@@ -765,6 +803,9 @@ export function createOpenPrompterMcpServer(backend: OpenPrompterBackend): McpSe
     },
     async (args) => {
       try {
+        await assertSafeForMcpProjectMutation(backend, args.projectId, {
+          mutatesRenderedTextOrCapture: true
+        });
         const updated = await backend.mutateProject(
           args.projectId,
           (current) => reorderScriptBlocksByIds(current, args.blockIds),
@@ -1003,6 +1044,13 @@ export function createOpenPrompterMcpServer(backend: OpenPrompterBackend): McpSe
     },
     async (args) => {
       try {
+        const altersRenderedTextElements =
+          args.showBlockTitles !== undefined ||
+          args.showBlockNotes !== undefined ||
+          args.continuousBlocks !== undefined;
+        await assertSafeForMcpProjectMutation(backend, args.projectId, {
+          mutatesRenderedTextOrCapture: altersRenderedTextElements
+        });
         const updated = await backend.mutateProject(
           args.projectId,
           (current) => {
@@ -1184,13 +1232,9 @@ export function createOpenPrompterMcpServer(backend: OpenPrompterBackend): McpSe
     },
     async (args) => {
       try {
-        const liveStatus = await backend.getRecordingStatus(args.projectId);
-        if (liveStatus.state === "recording" && liveStatus.activeProjectId === args.projectId) {
-          throw new StoreError(
-            "CONFLICT",
-            `Cannot modify capture parameters while project "${args.projectId}" is actively recording. Wait until the user stops the take or use configure_teleprompter for live reading adjustments.`
-          );
-        }
+        await assertSafeForMcpProjectMutation(backend, args.projectId, {
+          mutatesRenderedTextOrCapture: true
+        });
 
         const isPrompterOnly = args.mode === "prompter_only";
         const captureMode: CaptureMode | undefined =
@@ -1405,6 +1449,7 @@ export function createOpenPrompterMcpServer(backend: OpenPrompterBackend): McpSe
         connectedBrowserClients: z.number().int().nonnegative(),
         bridgeRole: z.enum(["leader", "proxy"]),
         bridgePort: z.number().int().nonnegative(),
+        hasUnsyncedLocalEdits: z.boolean().optional(),
         diagnostics: MediaStreamDiagnosticsSchema.nullable()
       })
     },
