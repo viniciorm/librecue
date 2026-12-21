@@ -366,7 +366,9 @@ export function importProjectFromTextOrMarkdown(
           showPreview: modePreset.showPreview,
           previewPosition: modePreset.previewPosition,
           recordingControlsCollapsed: modePreset.controlsCollapsed,
-          preferFullscreen: modePreset.preferFullscreen
+          preferFullscreen: modePreset.preferFullscreen,
+          showBlockTitles: modePreset.showBlockTitles,
+          showBlockNotes: modePreset.showBlockNotes
         }
       : {}),
     ...(parsedLayout.success ? { layoutMode: parsedLayout.data } : {}),
@@ -389,6 +391,15 @@ export function importProjectFromTextOrMarkdown(
       : {}),
     ...(metadata.show_preview === "true" || metadata.show_preview === "false"
       ? { showPreview: metadata.show_preview === "true" }
+      : {}),
+    ...(metadata.show_titles === "true" || metadata.show_titles === "false"
+      ? { showBlockTitles: metadata.show_titles === "true" }
+      : {}),
+    ...(metadata.show_notes === "true" || metadata.show_notes === "false"
+      ? { showBlockNotes: metadata.show_notes === "true" }
+      : {}),
+    ...(metadata.compact === "true" || metadata.compact === "false"
+      ? { compactReadingMode: metadata.compact === "true" }
       : {})
   };
 
@@ -434,6 +445,9 @@ export function exportProjectToMarkdown(project: Project): string {
     `width: ${project.teleprompter.readingWidthPercent}`,
     `guide: ${project.teleprompter.guideTopPercent}`,
     `align: ${project.teleprompter.horizontalAlign}`,
+    `compact: ${project.teleprompter.compactReadingMode}`,
+    `show_titles: ${project.teleprompter.showBlockTitles}`,
+    `show_notes: ${project.teleprompter.showBlockNotes}`,
     "---",
     "",
     `# ${project.name}`,

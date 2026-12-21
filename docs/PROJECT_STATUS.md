@@ -1,54 +1,98 @@
 # Estado del Proyecto — OpenPrompter
 
 - **Última actualización:** 2026-12-21
-- **Fase actual:** **Fase 1 completada (Teleprompter genérico, grabación transparente y `openprompter.html` autónomo)** en rama `feat/phase-1-teleprompter` — En espera de revisión de Pull Request y autorización para iniciar Fase 2.
-- **Versión:** `0.2.0-phase1` (Pre-release privado)
+- **Fase actual:** **Fase 2 aprobada y cerrada (`v0.2.0` en `main`)** — Integración MCP `@openprompter/mcp-server`, Puente Loopback `127.0.0.1` con credenciales de sesión revocables (`BUG-002`), interoperabilidad real verificada con **Google Antigravity** y **OpenAI Codex**, Agent Skill `v0.2.0` y `UX-003` (Lectura continua). Fase 3 en evaluación de propuesta técnica (sin iniciar código).
+- **Hitos publicados (privados):**
+  - `v0.1.0` (Cierre Fase 1 — preservado intacto con su `openprompter.html`, `SHA-256: 139B8C283BDE5C00247DB81D47E3D2AA05D3645863BA5297813F68B4059C2D61`).
+  - `v0.2.0` (Cierre Fase 2 — `PR #2` fusionado en `main` con su `openprompter.html` autónomo actualizado).
+- **Versión vigente:** `0.2.0` (Pre-release privado)
 - **Visibilidad del repositorio:** Privado (`https://github.com/viniciorm/openprompter`)
 
 ---
 
-## 1. Matriz Verificable de Entregables (Fases 0 y 1)
+## 1. Matriz Verificable de Entregables (Fases 0, 1 y 2)
 
 | Componente / Entregable | Fase | Estado actual | Evidencia verificable |
 | :--- | :---: | :--- | :--- |
 | Auditoría completa de `CulturaGO-Teleprompter-D1.html` | Fase 0 | **Completado** | `docs/HTML_AUDIT.md` (original intacto en disco local y excluido en `.gitignore`) |
-| Gestión de proyectos independientes y plantillas ES/EN | Fase 1 | **Verificado** | `packages/core/src/templates.ts`, `packages/core/test/core.test.ts` y `tests/e2e/phase1.spec.ts` |
-| Bloques dinámicos (crear, renombrar, editar, duplicar, eliminar, reordenar) | Fase 1 | **Verificado** | `packages/core/src/project-ops.ts`, pruebas unitarias y E2E con persistencia tras recarga |
-| Formato de intercambio `openprompter.project.v1` + Markdown/Texto + Flujo IA sin MCP | Fase 1 | **Verificado** | `docs/EXCHANGE_FORMAT.md`, `packages/core/src/importers.ts`, prueba E2E de intercambio Web ↔ `file://` y neutralización XSS |
-| Teleprompter sin cámara (velocidad, tamaño, interlineado, ancho, espejo H/V, guía, pantalla completa, Wake Lock, ajuste manual sin saltos, atajos) | Fase 1 | **Verificado** | `apps/web/src/teleprompter-engine.ts` y prueba E2E comprobando `0` llamadas a `getUserMedia` |
-| Grabación (`video`, `audio`, `silent`), selección de cámara/micrófono, vúmetro Web Audio, aspectos + recorte sin deformación, cuenta regresiva cancelable | Fase 1 | **Verificado** | `apps/web/src/recorder-engine.ts` y pruebas E2E de captura y reproducción en `<video>` y `<audio>` |
-| Diagnóstico transparente (`Solicitado` vs. `Sensor físico real` vs. `Salida efectiva`) + alerta de reescalado | Fase 1 | **Verificado** | `buildMediaDiagnostics` en `@openprompter/core` + prueba E2E verificando `upscale-warning` |
+| Gestión de proyectos independientes y plantillas ES/EN | Fase 1 | **Verificado (`v0.1.0`)** | `packages/core/src/templates.ts`, `packages/core/test/core.test.ts` y `tests/e2e/phase1.spec.ts` |
+| Bloques dinámicos (crear, renombrar, editar, duplicar, eliminar, reordenar) | Fase 1 | **Verificado (`v0.1.0`)** | `packages/core/src/project-ops.ts`, pruebas unitarias y E2E con persistencia tras recarga |
+| Formato de intercambio `openprompter.project.v1` + Markdown/Texto + Flujo IA sin MCP | Fase 1 / 2 | **Verificado** | `docs/EXCHANGE_FORMAT.md`, `packages/core/src/importers.ts`, prueba E2E de intercambio Web ↔ `file://` y neutralización XSS |
+| Teleprompter sin cámara (velocidad, tamaño, interlineado, ancho, espejo H/V, guía, pantalla completa, Wake Lock, ajuste manual sin saltos, atajos) | Fase 1 | **Verificado (`v0.1.0`)** | `apps/web/src/teleprompter-engine.ts` y prueba E2E comprobando `0` llamadas a `getUserMedia` |
+| Grabación (`video`, `audio`, `silent`), selección de cámara/micrófono, vúmetro Web Audio, aspectos + recorte sin deformación, cuenta regresiva cancelable | Fase 1 | **Verificado (`v0.1.0`)** | `apps/web/src/recorder-engine.ts` (`0` cambios en Fase 2) y pruebas E2E de captura y reproducción |
+| Diagnóstico transparente (`Solicitado` vs. `Sensor físico real` vs. `Salida efectiva`) + alerta de reescalado | Fase 1 | **Verificado (`v0.1.0`)** | `buildMediaDiagnostics` en `@openprompter/core` + prueba E2E verificando `upscale-warning` |
 | Aislamiento de audio en vivo sin monitoreo por parlantes (`BUG-001`) + liberación al detener/cancelar | Fase 1 | **Verificado (Cerrado)** | Validado manualmente con hardware físico + prueba E2E `BUG-001 regression` |
-| Lectura pegada al borde superior de cámara, guía ajustable, modo compacto y barra inferior plegable sin saltos (`UX-001`) | Fase 1 | **Verificado** | `ADR-011`, prueba E2E `UX-001 regression` (`0 px` de salto, `<= 12 px` bajo tira superior y persistencia) |
-| Modos de lectura adaptativos (`Automático`, `Estándar`, `Notebook` `< 20 px`, `Celular` vertical/horizontal, `Escritorio`, `Teleprompter físico`), perfiles dispositivo/proyecto y parámetros MCP/IA (`UX-002`) | Fase 1 | **Verificado** | `ADR-012`, `packages/core/src/layout-profiles.ts`, primera línea hablada a `10.0 px` del borde superior en `Notebook`, continuidad lógica por párrafo y pruebas E2E multi-navegador |
-| Recuperación de grabación interrumpida con verificación real de reproducibilidad (`verifyMediaBlobPlayable`) y confirmación explícita de guardado | Fase 1 | **Verificado** | `apps/web/src/storage.ts` y prueba E2E de recarga abrupta en mitad de grabación |
-| Archivo único autónomo `openprompter.html` (`~238 KB` / `~64 KB` gzip, 0 CDNs, offline `file://`) + descarga desde Web | Fase 1 | **Verificado** | `scripts/verify-singlefile.mjs` + prueba Playwright `context.setOffline(true)` sobre `file://` con `0` solicitudes externas |
-| Internacionalización Español / Inglés persistente | Fase 1 | **Verificado** | `apps/web/src/i18n.ts` + prueba E2E de cambio de idioma |
-| Servidor MCP operativo (`@openprompter/mcp-server`) y puente `127.0.0.1` | Fase 2 | **Pendiente** | Contratos en `packages/mcp-server/src/contracts.ts` y diseño en `docs/MCP_DESIGN.md` |
-| Biblioteca histórica multi-toma, subtítulos SRT/VTT, grabación de pantalla, PiP | Fase 3 | **Postergado** | Registrado en `ROADMAP.md` |
+| Lectura pegada al borde superior de cámara, guía ajustable, modo compacto y barra inferior plegable sin saltos (`UX-001`) | Fase 1 | **Verificado (`v0.1.0`)** | `ADR-011`, prueba E2E `UX-001 regression` (`0 px` de salto y persistencia) |
+| Modos de lectura adaptativos (`Automático`, `Estándar`, `Notebook` `< 20 px`, `Celular`, `Escritorio`, `Teleprompter físico`) (`UX-002`) | Fase 1 | **Verificado (`v0.1.0`)** | `ADR-012`, `packages/core/src/layout-profiles.ts`, primera línea hablada a `10.0 px` del borde superior en `Notebook` |
+| **Lectura continua sin interrupciones (`UX-003`)**: ocultar por defecto títulos (`showBlockTitles: false`) y notas escénicas (`showBlockNotes: false`) con `0 px` ocupados, cambio en vivo conservando posición lógica y exclusión de títulos/notas del conteo de palabras | Fase 2 | **Verificado** | `ADR-013`, `apps/web/src/app.ts`, `packages/core/test/core.test.ts` y `tests/e2e/phase2.spec.ts` |
+| **Servidor MCP `@openprompter/mcp-server` (`stdio`)** con 17 herramientas validadas por Zod v4 (`inputSchema` + `outputSchema`), bloqueo de modificaciones del guion durante grabaciones activas y almacén canónico atómico `~/.openprompter/projects/*.json` | Fase 2 | **Verificado** | `ADR-014`, `ADR-016`, `packages/mcp-server/src/server.ts`, `packages/mcp-server/src/store.ts` y `packages/mcp-server/test/mcp-server.test.ts` |
+| **Puente loopback `127.0.0.1` con sesiones revocables persistentes (`BUG-002`) y `ws-minimal.ts` RFC 6455 endurecido** (`bridge.secret` restringido en servidor + `sessions.json` con hashes `SHA-256` + `#pairCode` y `wsTicket` de un solo uso, reconexión automática tras reinicios MCP sin recargar ni cortar `MediaRecorder`, cola offline *fast-forward*, 5 estados UI y resolución explícita de conflictos) | Fase 2 | **Verificado** | `ADR-015`, `ADR-016`, `ADR-017`, `packages/mcp-server/src/auth.ts`, `packages/mcp-server/src/bridge.ts`, `apps/web/src/app.ts` y `tests/e2e/phase2.spec.ts` |
+| **Agent Skill portable (`skills/openprompter/SKILL.md`)** + configuraciones para 6 clientes + **Demostraciones reales extremo a extremo en Google Antigravity y OpenAI Codex** | Fase 2 | **Verificado en Antigravity y Codex** | `.agents/skills.json`, `~/.codex/skills/openprompter`, `integrations/`, proyecto real `proj-b7f393f8-f55` (*«Presentación de OpenPrompter»*) sincronizado simultáneamente entre Antigravity, Codex y navegador (`connectedBrowserClients: 1`) |
+| Archivo único autónomo `openprompter.html` (`~247 KB` / `~66.5 KB` gzip, 0 CDNs, offline `file://`, `0` conexiones automáticas al puente MCP) | Fase 1 / 2 | **Verificado** | `scripts/verify-singlefile.mjs` + pruebas Playwright `file://` verificando `0` solicitudes a `127.0.0.1` ni al exterior |
+| Biblioteca histórica multi-toma, subtítulos SRT/VTT, grabación de pantalla, PiP, control remoto móvil | Fase 3 | **Postergado** | Registrado en `ROADMAP.md` |
 
 ---
 
-## 2. Matriz de Compatibilidad Real y Conteo Exacto de Pruebas (Cierre `UX-002`)
+## 2. Matriz de Integraciones MCP (Evidencia Verificable vs. Documentada)
 
-- **Pruebas unitarias (`Vitest`, `@openprompter/core`):** **15 ejecutadas · 15 aprobadas · 0 omitidas · 0 fallidas.**
-- **Matriz E2E (`Playwright`, 7 entornos × 13 especificaciones = 91 casos totales):** **73 ejecutadas y aprobadas · 18 omitidas · 0 fallidas.** *(Las 18 pruebas omitidas corresponden exclusivamente a las 6 pruebas de captura multimedia `MediaRecorder` con stream de hardware sintético en `firefox-desktop`, `webkit-desktop` y `mobile-ios` —6 × 3 = 18—, dado que los flags `--use-fake-device-for-media-stream` son exclusivos del motor Chromium en automatización headless; nunca se contabilizan como aprobadas).*
+Cumpliendo la regla de veracidad basada en evidencia (`AGENTS.md`), se diferencia estrictamente lo probado en ejecución real frente a lo documentado:
 
-Se distingue explícitamente entre **ejecución automatizada real sobre binarios/motores**, **dispositivos multimedia simulados** y **hardware físico no disponible en el entorno de pruebas**:
-
-| Plataforma / Navegador | Motor probado | Proyectos, Bloques, Import/Export e i18n | Modo Solo Teleprompter y `file://` Offline (0 red) | Captura Multimedia, Vúmetro, Diagnóstico y Recuperación | Tipo de evidencia / Limitaciones no comprobadas aún |
-| :--- | :--- | :--- | :--- | :--- | :--- |
-| **Google Chrome (Escritorio)** | Binario real instalado (`channel: "chrome"`) | **Verificado (PASS)** | **Verificado (PASS)** (`IndexedDB` activo en `http://` y `file://`) | **Verificado (PASS)** (`video/webm;codecs=vp9,opus`, audio y solo video reproducibles, recuperación verificada) | Automatizado con stream de hardware simulado de Chromium (`fake_device_0`). Pendiente prueba manual con webcam 4K física. |
-| **Microsoft Edge (Escritorio)** | Binario real instalado (`channel: "msedge"`) | **Verificado (PASS)** | **Verificado (PASS)** | **Verificado (PASS)** (mismos 3 modos, diagnóstico de sensor y recuperación tras recarga) | Automatizado sobre binario real de Edge en Windows con dispositivos simulados. |
-| **Mozilla Firefox (Escritorio)** | Gecko (`Playwright Firefox 162`) | **Verificado (PASS)** | **Verificado (PASS)** (`file://` offline operativo; manejo limpio de permisos denegados) | **Parcial (Manejo de errores verificado)** | Gecko en modo headless CI no expone los mismos flags Chromium de stream sintético para `MediaRecorder` completo; requiere validación manual con cámara/micrófono físico. |
-| **Safari (macOS)** | WebKit (`Playwright WebKit 27.2`) | **Verificado (PASS)** | **Verificado (PASS)** (`file://` offline y degradación elegante verificada) | **Parcial (Degradación y errores verificados)** | Probado sobre motor WebKit en Windows; el contenedor `video/mp4` nativo de Safari macOS y hojas de permisos del sistema requieren prueba manual en un Mac físico. |
-| **Android (Chrome Móvil)** | Chromium Mobile Emulation (`Pixel 7`, táctil, `390–412 px`) | **Verificado (PASS)** | **Verificado (PASS)** | **Verificado (PASS)** (sensor vertical `1080×1920` detectado sin reescalado, grabación y recuperación OK) | Emulación móvil automatizada con stream simulado. No se ha probado físicamente la apertura desde visores `content://` de WhatsApp en un teléfono Android real (documentada la alternativa HTTPS/PWA). |
-| **iOS (Safari iPhone)** | WebKit Mobile Emulation (`iPhone 14`, táctil, `390×844`) | **Verificado (PASS)** | **Verificado (PASS)** | **No verificado en hardware real** | Emulación WebKit iOS verificada para UI adaptable, teleprompter offline y permisos denegados. Cámara frontal física, `Wake Lock` en iOS real y `MediaRecorder` MP4/AAC requieren iPhone físico. |
+| Cliente / Asistente | Archivo de configuración | Estado real | Evidencia |
+| :--- | :--- | :--- | :--- |
+| **Google Antigravity** | `integrations/antigravity/mcp_config.json` + `.agents/skills.json` | **Integración verificada** | Descubrimiento real de las 17 herramientas MCP y de la Skill `openprompter`; ejecución real del flujo completo (*«Presentación de OpenPrompter»*, `proj-b7f393f8-f55`, 4 bloques, 198 palabras / `01:35`, `Notebook`, `9:16` `1080p` `30 FPS`, lectura compacta, `UX-003`) y sincronización WebSocket activa con el navegador (`connectedBrowserClients: 1`, `state: "idle"`). |
+| **Cliente oficial MCP SDK (`stdio`)** | `@modelcontextprotocol/client` (`StdioClientTransport` + `InMemoryTransport`) | **Integración verificada** | Suite automatizada `packages/mcp-server/test/mcp-server.test.ts` (proceso hijo Node real por `stdio`, coexistencia Líder/Proxy, edición con navegador cerrado, conflictos `expectedUpdatedAt` y rechazo de ataques de seguridad). |
+| **Cursor** | `integrations/cursor/mcp.json` | **Documentada / Pendiente de prueba interactiva** | Binario detectado en el equipo, esquema `mcpServers` oficial preparado; no se invocó sesión interactiva del IDE propietario desde CI. |
+| **VS Code (GitHub Copilot Agent Mode)** | `integrations/vscode/mcp.json` | **Documentada / Pendiente de prueba interactiva** | Binario detectado en el equipo, esquema `servers` (`type: "stdio"`) oficial preparado; pendiente de prueba manual interactiva. |
+| **Claude Code** | `integrations/claude-code/.mcp.json` | **Documentada / Pendiente de pruebas** | CLI `claude` no instalado en la máquina de desarrollo actual; configuración oficial preparada. |
+| **Claude Desktop** | `integrations/claude-desktop/claude_desktop_config.json` | **Documentada / Pendiente de pruebas** | Configuración oficial preparada; pendiente de validación manual en cliente de escritorio. |
+| **OpenAI Codex (Desktop App + CLI)** | `integrations/codex/config.toml` (`~/.codex/config.toml` + `~/.codex/skills/openprompter`) | **Integración verificada** | Validada manualmente en sesión interactiva real de Codex coexistiendo en modo Líder/Proxy (`127.0.0.1:43110`) con Google Antigravity y el navegador abierto (`connectedBrowserClients: 1`): lectura de los 5 bloques (`01:46`) y actualización de `scrollSpeedPxPerSec` de `28` → `30 px/s` conservando `Notebook` (rev. `2026-12-21T20:42:54.710Z`, confirmada en vivo desde Antigravity). |
+| **Clientes remotos / Cloud sin acceso local** | N/A (`127.0.0.1` exclusivo) | **No compatible con MCP local (compatible vía Skill / JSON / Markdown)** | Por diseño de seguridad local-first el servidor no expone puertos a Internet; estos asistentes usan `skills/openprompter/SKILL.md` para generar archivos importables en `openprompter.html`. |
 
 ---
 
-## 3. Decisiones Vigentes y Pendientes para Siguientes Fases
+## 3. Conteo Exacto de Pruebas Automatizadas y Matriz de Compatibilidad (Cierre Fase 2)
 
-1. **Nombre provisional conservado:** Se mantiene `OpenPrompter` y el repositorio privado `viniciorm/openprompter`; `LibreCue` queda registrado como candidato preferente para evaluar antes del lanzamiento público en Fase 4.
-2. **UI sin framework confirmada:** La arquitectura modular en TypeScript puro demostró alta mantenibilidad y excelente rendimiento de scroll/canvas sin requerir Preact.
-3. **Biblioteca multi-toma:** Postergada para Fase 3; en Fase 1 se conserva y protege la toma activa/reciente con confirmación explícita de guardado.
+- **Linter / Formato (`Biome`):** **PASS (`0` errores, `0` advertencias en 42 archivos TypeScript/CSS/JSON).**
+- **Verificación estricta de tipos (`TypeScript 7`, 3 paquetes):** **PASS (`@openprompter/core`, `@openprompter/mcp-server`, `@openprompter/web`).**
+- **Pruebas unitarias y de integración MCP (`Vitest`):** **23 ejecutadas · 23 aprobadas · 0 omitidas · 0 fallidas** (`16` en `packages/core/test/core.test.ts` + `7` suites integrales en `packages/mcp-server/test/mcp-server.test.ts`, incluyendo persistencia/revocación de sesiones entre reinicios `BUG-002`, bloqueo durante grabación, conflicto de borrador sucio e invariantes RFC 6455).
+- **Auditoría del HTML autónomo (`scripts/verify-singlefile.mjs`):** **PASS** (`267.39 KB` / `71.06 KB` gzip, `0` referencias externas, `0` menciones heredadas).
+- **Matriz E2E (`Playwright`, 7 entornos × 17 especificaciones = 119 casos totales):** **95 ejecutadas y aprobadas · 24 omitidas · 0 fallidas.** *(Las 24 pruebas omitidas corresponden exclusivamente a las 8 especificaciones que requieren captura multimedia sintética exclusiva de Chromium en `firefox-desktop`, `webkit-desktop` y `mobile-ios` —8 × 3 = 24—; jamás se contabilizan como aprobadas).*
+
+| Plataforma / Navegador | Motor probado | Proyectos, Bloques, `UX-003` e Import/Export | Sincronización MCP `127.0.0.1` y Frontera Humana | Modo Solo Teleprompter y `file://` Offline (`0` red / `0` MCP) | Captura Multimedia, `BUG-001`, Diagnóstico y Recuperación | Limitaciones pendientes de hardware físico |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| **Google Chrome (Escritorio)** | Binario real (`channel: "chrome"`) | **Verificado (PASS)** | **Verificado (PASS)** | **Verificado (PASS)** | **Verificado (PASS)** | Validado manualmente en notebook Windows por Vinicio (`BUG-001`, `UX-001`, `UX-002`, `UX-003`, `BUG-002` y bloqueo MCP en grabación activa). |
+| **Microsoft Edge (Escritorio)** | Binario real (`channel: "msedge"`) | **Verificado (PASS)** | **Verificado (PASS)** | **Verificado (PASS)** | **Verificado (PASS)** | Automatizado sobre binario real de Edge con stream simulado. |
+| **Mozilla Firefox (Escritorio)** | Gecko (`Playwright Firefox 162`) | **Verificado (PASS)** | **Verificado (PASS)** | **Verificado (PASS)** | **Parcial (Errores verificados; `MediaRecorder` omitido en CI)** | Requiere prueba manual con cámara/micrófono físico en Firefox. |
+| **Safari (macOS)** | WebKit (`Playwright WebKit 27.2`) | **Verificado (PASS)** | **Verificado (PASS)** | **Verificado (PASS)** | **Parcial (Degradación verificada; `MediaRecorder` omitido en CI)** | Requiere validación manual en un Mac físico antes de lanzamiento público. |
+| **Android (Chrome Móvil)** | Chromium Mobile Emulation (`Pixel 7`) | **Verificado (PASS)** | **Verificado (PASS)** | **Verificado (PASS)** | **Verificado (PASS)** | Requiere validación en teléfono Android físico antes de Fase 4. |
+| **iOS (Safari iPhone)** | WebKit Mobile Emulation (`iPhone 14`) | **Verificado (PASS)** | **Verificado (PASS)** | **Verificado (PASS)** | **Omitido en CI (sin stream sintético WebKit)** | Requiere validación en iPhone físico antes de Fase 4. |
+
+---
+
+## 4. Registro de Aceptación Manual de Fase 2
+
+| Hito / Prueba de Aceptación | Estado | Evidencia verificable |
+| :--- | :--- | :--- |
+| **Demostración real extremo a extremo desde Google Antigravity** (`Presentación de OpenPrompter`, `proj-b7f393f8-f55`, `Notebook`, `9:16` `1080p` `30 FPS`, lectura compacta y `UX-003`) | **Aprobado manualmente** | Creado exclusivamente por MCP sin activar cámara/micrófono automáticamente (`state: "idle"`). |
+| **Sincronización en vivo MCP → Navegador sin recargar** (inserción del 5.º bloque `blk-b260fa50-50a`) | **Aprobado manualmente** | Aparición inmediata del 5.º bloque y duración `01:46` en la pestaña abierta en `127.0.0.1:43110`. |
+| **`BUG-002` — Persistencia de sesiones revocables y sincronización Navegador → MCP tras reconexión** | **Validado y Cerrado** | Edición manual en navegador (*«Construyamos juntos.»*, rev. `2026-12-21T19:12:26.291Z`) preservada sin pérdida y leída vía MCP (`bridgeConnected: true`, `hasUnsyncedLocalEdits: false`). |
+| **Protección del guion hablado durante grabación activa con cámara física** (`1280×720` @ `30 FPS`, `elapsedSeconds: 26`) | **Aprobado manualmente** | Intento de `update_script` sobre `blk-51f9a92f-3f4` rechazado con `[CONFLICT]` por el servidor MCP; texto en pantalla y revisión `2026-12-21T19:12:26.291Z` confirmados 100 % intactos. |
+| **Integración y convivencia simultánea con OpenAI Codex** (`OpenAI.Codex v26.1201.5006.0` + `codex-cli 0.174.0-alpha.17`) | **Aprobado manualmente (Verificada)** | Ejecución interactiva real desde Codex sobre `proj-b7f393f8-f55` en paralelo con Antigravity y navegador (`connectedBrowserClients: 1`, `hasUnsyncedLocalEdits: false`): lectura de 5 bloques (`01:46`) y ajuste de `scrollSpeedPxPerSec` de `28` → `30 px/s` (rev. `2026-12-21T20:42:54.710Z` confirmada cruzadamente desde Antigravity). |
+
+---
+
+## 5. Pendientes Obligatorios Previos al Lanzamiento Público
+
+1. **Pruebas reales en clientes MCP adicionales:** Validar interactivamente las integraciones documentadas en **Claude Code**, **Claude Desktop**, **Cursor** y **VS Code**.
+2. **Validación en hardware móvil y Apple físico:** Ejecutar pruebas manuales de cámara, micrófono, `Wake Lock`, `Fullscreen` y almacenamiento sobre dispositivos físicos **Android**, **iOS** y **macOS**.
+3. **Revisión independiente de seguridad MCP:** Auditoría externa del servidor `@openprompter/mcp-server`, `ws-minimal.ts` y `BridgeAuthManager` antes de abrir el repositorio o publicar paquetes en npm.
+4. **Confirmación visual final de `UX-003` en toma completa:** Validación visual de principio a fin durante una grabación completa hablada con lectura continua.
+5. **Definición del nombre definitivo del producto:** Decisión final entre `OpenPrompter` y `LibreCue` antes del despliegue público y publicación en npm (Fase 4).
+
+---
+
+## 6. Decisiones Vigentes para Siguientes Fases
+
+1. **Repositorio privado y sin publicación npm todavía:** Ambos se mantienen privados/locales hasta completar la Fase 3 y los 5 pendientes previos al lanzamiento público.
+2. **Privacidad y control humano inquebrantables:** Ninguna herramienta MCP ni mensaje WebSocket puede invocar `getUserMedia`, iniciar `MediaRecorder` ni alterar el texto hablado durante una grabación activa sin confirmación explícita del usuario.
+3. **Fase 3 sin código iniciado:** En espera de revisión y aprobación de la propuesta técnica (grabación de pantalla, cámara flotante, teleprompter para demos de software y subtítulos).

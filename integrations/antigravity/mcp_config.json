@@ -1,8 +1,8 @@
 {
   "mcpServers": {
     "openprompter": {
-      "command": "npx",
-      "args": ["-y", "@openprompter/mcp-server"],
+      "command": "node",
+      "args": ["<ABSOLUTE_PATH_TO_REPO>/packages/mcp-server/dist/index.js"],
       "env": {
         "OPENPROMPTER_BIND_HOST": "127.0.0.1",
         "OPENPROMPTER_PORT": "43110"

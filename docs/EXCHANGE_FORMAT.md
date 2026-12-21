@@ -130,7 +130,7 @@ Pensado para redacción humana o generación rápida en cualquier chat de IA (in
 
 - **Frontmatter opcional (`--- ... ---`):**
   - Metadatos del guion: `title`, `description`, `locale` (`es` | `en`), `wpm` (`60..300`).
-  - Distribución de lectura (`UX-002`): `layout` (`auto` | `standard` | `notebook` | `mobile` | `desktop` | `hardware`), `speed` (`4..160` px/s), `font_size` (`18..84` px), `width` (`28..100` %), `guide` (`0..70` %), `align` (`left` | `center` | `right`), `vertical_offset` (`0..240` px), `preview_pos` (`top-left` | `top-right` | `bottom-left` | `bottom-right`), `show_preview` (`true` | `false`).
+  - Distribución de lectura (`UX-002` + `UX-003`): `layout` (`auto` | `standard` | `notebook` | `mobile` | `desktop` | `hardware`), `speed` (`4..160` px/s), `font_size` (`18..84` px), `width` (`28..100` %), `guide` (`0..70` %), `align` (`left` | `center` | `right`), `vertical_offset` (`0..240` px), `preview_pos` (`top-left` | `top-right` | `bottom-left` | `bottom-right`), `show_preview` (`true` | `false`), `compact` (`true` | `false`), `show_titles` (`true` | `false`, por defecto `false`), `show_notes` (`true` | `false`, por defecto `false`).
   - Configuración sugerida de captura (nunca inicia hardware automáticamente): `mode` (`video` | `audio` | `silent`), `aspect` (`16:9` | `9:16` | `4:3` | `3:4` | `1:1` | `21:9` | `custom`), `quality` (`480` | `720` | `1080` | `1440` | `2160`), `fps` (`24` | `30` | `60`).
 - **Título del proyecto:** Primer encabezado `# Título` al inicio del documento (si no se indicó en frontmatter).
 - **Bloques con nombre personalizado:** Cada encabezado `## Nombre del bloque` (o separador `---`) crea un bloque independiente.

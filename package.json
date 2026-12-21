@@ -1,6 +1,6 @@
 {
   "name": "openprompter-monorepo",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "description": "Local-first, open-source teleprompter with audio/video recording, standalone single-file HTML distribution, and Model Context Protocol (MCP) integration.",
@@ -17,12 +17,12 @@
   "scripts": {
     "lint": "biome check .",
     "format": "biome format --write .",
-    "typecheck": "pnpm -r run typecheck",
-    "test": "vitest run",
+    "typecheck": "pnpm --filter @openprompter/core build && pnpm -r run typecheck",
+    "test": "pnpm --filter @openprompter/core build && pnpm --filter @openprompter/mcp-server build && vitest run",
     "test:watch": "vitest",
     "test:e2e": "playwright test --project=chromium-desktop",
     "test:e2e:matrix": "playwright test",
-    "build": "pnpm -r run build",
+    "build": "pnpm --filter @openprompter/core build && pnpm --filter @openprompter/mcp-server build && pnpm --filter @openprompter/web build",
     "build:singlefile": "pnpm --filter @openprompter/core build && pnpm --filter @openprompter/web build:singlefile",
     "check:singlefile": "node scripts/verify-singlefile.mjs",
     "verify": "pnpm run lint && pnpm run typecheck && pnpm run test && pnpm run build && pnpm run check:singlefile"

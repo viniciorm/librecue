@@ -46,7 +46,9 @@ export const LayoutProfileSchema = z.object({
   showPreview: z.boolean().default(true),
   previewPosition: PreviewPositionSchema.default("top-left"),
   controlsCollapsed: z.boolean().default(true),
-  preferFullscreen: z.boolean().default(false)
+  preferFullscreen: z.boolean().default(false),
+  showBlockTitles: z.boolean().default(false),
+  showBlockNotes: z.boolean().default(false)
 });
 export type LayoutProfile = z.infer<typeof LayoutProfileSchema>;
 
@@ -80,7 +82,9 @@ export const DEFAULT_LAYOUT_PROFILES: Readonly<Record<ConcreteLayoutMode, Layout
     showPreview: true,
     previewPosition: "top-left",
     controlsCollapsed: true,
-    preferFullscreen: false
+    preferFullscreen: false,
+    showBlockTitles: false,
+    showBlockNotes: false
   },
   notebook: {
     horizontalAlign: "center",
@@ -98,7 +102,9 @@ export const DEFAULT_LAYOUT_PROFILES: Readonly<Record<ConcreteLayoutMode, Layout
     showPreview: true,
     previewPosition: "top-left",
     controlsCollapsed: true,
-    preferFullscreen: true
+    preferFullscreen: true,
+    showBlockTitles: false,
+    showBlockNotes: false
   },
   mobile: {
     horizontalAlign: "center",
@@ -116,7 +122,9 @@ export const DEFAULT_LAYOUT_PROFILES: Readonly<Record<ConcreteLayoutMode, Layout
     showPreview: true,
     previewPosition: "bottom-right",
     controlsCollapsed: true,
-    preferFullscreen: false
+    preferFullscreen: false,
+    showBlockTitles: false,
+    showBlockNotes: false
   },
   desktop: {
     horizontalAlign: "center",
@@ -134,7 +142,9 @@ export const DEFAULT_LAYOUT_PROFILES: Readonly<Record<ConcreteLayoutMode, Layout
     showPreview: true,
     previewPosition: "top-left",
     controlsCollapsed: true,
-    preferFullscreen: false
+    preferFullscreen: false,
+    showBlockTitles: false,
+    showBlockNotes: false
   },
   hardware: {
     horizontalAlign: "center",
@@ -152,7 +162,9 @@ export const DEFAULT_LAYOUT_PROFILES: Readonly<Record<ConcreteLayoutMode, Layout
     showPreview: false,
     previewPosition: "top-left",
     controlsCollapsed: true,
-    preferFullscreen: true
+    preferFullscreen: true,
+    showBlockTitles: false,
+    showBlockNotes: false
   }
 };
 

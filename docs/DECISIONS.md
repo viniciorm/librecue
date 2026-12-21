@@ -138,3 +138,70 @@
   1. **Seis modos de distribución ortogonales a la captura (`LayoutMode`):** `auto` (heurística no invasiva basada solo en dimensiones del viewport y `(pointer: coarse)`, sin fingerprinting ni suposiciones sobre la lente física), `standard` (conserva `UX-001`), `notebook` (lienzo fijo desde `y = 0`, omisión de divisor superior sobre el primer bloque hablado, primera línea a `10 px < 20 px` del borde superior, columna estrecha centrada y controles/vista previa `132×76` flotantes en corredores laterales simétricos `>= 188 px` con `0 px` de superposición), `mobile` (barra táctil inferior `>= 44 px` en vertical y riel lateral en horizontal respetando `env(safe-area-inset-*)`, independiente del aspecto de grabación), `desktop` (alineación horizontal/vertical y esquina de vista previa configurables) y `hardware` (fondo `#000000`, espejo H/V y ocultación total de controles).
   2. **Arquitectura de perfiles Dispositivo vs. Proyecto:** `AppPreferences.deviceProfiles` guarda las personalizaciones locales de cada modo en el dispositivo (con restauración a valores predeterminados en un clic), mientras `Project.teleprompter` conserva las preferencias del proyecto y `openprompter.project.v1` / Markdown frontmatter transportan parámetros listos para Agent Skills y la futura Fase 2 MCP sin activar nunca hardware automáticamente.
   3. **Continuidad lógica del guion (`LogicalReadingBookmark`) y Pantalla completa sobre `documentElement`:** Anclaje por `[data-para-key]` + proporción interna del párrafo al cambiar de modo o rotar pantalla en vivo sin interrumpir `MediaRecorder`, e invocación de `document.documentElement.requestFullscreen()` para que iniciar o detener grabaciones nunca cierre el modo pantalla completa.
+
+---
+
+## ADR-013: Lectura Continua sin Interrupciones Ocultando Títulos y Notas Escénicas por Defecto (UX-003)
+
+- **Fecha:** 2026-12-21
+- **Estado:** Aceptada e implementada en `feat/phase-2-mcp`
+- **Contexto:** Durante las pruebas manuales del Modo Notebook (`v0.1.0`) se observó que los divisores de título de bloque (`.prompter-block-divider`), las notas escénicas (`.prompter-cue`) y sus márgenes asociados provocaban pausas visuales involuntarias en mitad del discurso.
+- **Decisión:**
+  1. Conservar títulos de bloques y notas escénicas íntegros en el **Editor de guion** y en el modelo `ScriptBlockSchema`.
+  2. Incorporar dos opciones booleanas independientes en `TeleprompterPreferencesSchema` y `LayoutProfileSchema` —`showBlockTitles` y `showBlockNotes`— configuradas en **`false` por defecto** en los cinco perfiles de distribución.
+  3. Cuando están ocultos, omitir por completo la creación de sus nodos DOM (ocupando **`0.0 px`** de espacio vertical) para que los párrafos hablados consecutivos fluyan con separación natural uniforme (`0.8em`), permitiendo alternarlos en vivo sin perder `LogicalReadingBookmark` y excluyéndolos siempre del conteo de palabras pronunciadas en `estimateProjectDuration`.
+
+---
+
+## ADR-014: Implementación del Servidor MCP (`stdio`) con Coordinador Líder/Proxy en `127.0.0.1` y Aislamiento de Red del HTML Autónomo (Fase 2)
+
+- **Fecha:** 2026-12-21
+- **Estado:** Aceptada e implementada en `feat/phase-2-mcp`
+- **Contexto:** La Fase 2 requiere conectar asistentes compatibles con MCP al estado efectivo de OpenPrompter (tanto con el navegador cerrado como en tiempo real con el navegador abierto), soportando múltiples clientes MCP simultáneos sin afectar la autonomía sin red de `openprompter.html`.
+- **Decisión:**
+  1. **Almacén canónico atómico (`CanonicalProjectStore`):** Persistir cada proyecto como `<projectId>.json` bajo `~/.openprompter/projects/` en formato `openprompter.project.v1` usando escritura temporal + `rename` atómico, validación estricta de identificadores (`/^[a-zA-Z0-9_-]{1,64}$/`) y control optimista de concurrencia (`expectedUpdatedAt`).
+  2. **Puente `127.0.0.1` con elección Líder/Proxy (`BridgeCoordinator`):** El primer proceso MCP enlaza `127.0.0.1:43110` (sirviendo `apps/web/dist/web`, `/api/*` y WebSocket RFC 6455 `/ws` sin dependencias externas adicionales) y registra `bridge.json`; procesos MCP adicionales detectan al líder saludable y actúan como clientes Proxy autenticados con conmutación automática si el líder finaliza.
+  3. **Separación limpia de 17 herramientas MCP:** Separar `configure_teleprompter` / `get_teleprompter_config` / `list_layout_profiles` de `configure_recording` / `get_recording_config` y añadir `export_project`, manteniendo bloqueados los cambios de captura mientras `state === "recording"` y exigiendo siempre `event.isTrusted === true` en el navegador para cámara, micrófono y grabación.
+  4. **Cero conexiones automáticas en `openprompter.html`:** `McpBridgeClient` en `apps/web` solo se activa cuando el origen es `http://127.0.0.1:<port>` (o `localhost:<port>`) **y** recibe un `#bridgeToken=<256-bit>` explícito en el fragmento URL (limpiado inmediatamente con `history.replaceState`). Así, `openprompter.html` (`file://`) y cualquier despliegue web estático jamás intentan abrir sockets ni consultar puertos locales automáticamente.
+
+---
+
+## ADR-015: Justificación y Límites de Seguridad RFC 6455 de `ws-minimal.ts` frente a Bibliotecas Externas (`ws`)
+
+- **Fecha:** 2026-12-21
+- **Estado:** Aceptada e implementada en `feat/phase-2-mcp`
+- **Contexto:** El puente loopback (`127.0.0.1:43110/ws`) requiere un canal WebSocket bidireccional de baja latencia entre el proceso Node.js del servidor MCP y las pestañas locales del navegador. Se evaluó incorporar la biblioteca `ws` (y sus complementos opcionales `bufferutil` / `utf-8-validate`) frente a mantener una implementación propia acotada de RFC 6455 en `packages/mcp-server/src/ws-minimal.ts`.
+- **Decisión:** Conservar y endurecer `ws-minimal.ts` para el alcance estrictamente local (`127.0.0.1`) de la Fase 2, bajo los siguientes criterios técnicos y de seguridad:
+  1. **Superficie mínima de cadena de suministro:** `@openprompter/mcp-server` mantiene únicamente 2 dependencias externas de ejecución (`@modelcontextprotocol/server` y `zod`), evitando arrastrar árboles adicionales o binarios nativos opcionales para un canal IPC local que solo transporta mensajes JSON UTF-8 pequeños (`< 2 MB`).
+  2. **Eliminación deliberada de `permessage-deflate`:** Buena parte de la complejidad e historial de vulnerabilidades DoS/memoria en bibliotecas WebSocket generales proviene de la compresión `permessage-deflate` (bombas de descompresión y ataques de canal lateral). En loopback `127.0.0.1` la compresión no aporta beneficio de red y `ws-minimal.ts` rechaza cualquier bit `RSV1/RSV2/RSV3 !== 0` con código `1002`.
+  3. **Invariantes RFC 6455 verificados por pruebas automatizadas:** `Sec-WebSocket-Version: 13` (`426`), `Sec-WebSocket-Key` base64 exacta de 16 bytes (`400`), máscara obligatoria cliente → servidor (`1002`), tramas de control no fragmentadas y `<= 125` bytes (`1002`), validación de códigos de cierre y UTF-8 fatal con `TextDecoder(..., { fatal: true })` (`1007`), rechazo de tramas binarias (`1003`), límite duro de `2 MB` por trama/mensaje fragmentado (`1009`), liberación inmediata de buffers consumidos, tope de `16` conexiones simultáneas (`503`) y latido `Ping/Pong` cada `25 s`.
+  4. **Criterio explícito de migración futura:** Si en fases posteriores (Fase 3/4) se requiriera transporte binario de alta frecuencia, subprotocolos complejos o exposición fuera de loopback (actualmente prohibida por diseño), se migrará el transporte a `ws` o `undici`/WebSocket estándar del runtime.
+
+---
+
+## ADR-016: Prevención de Sobrescrituras Silenciosas y Bloqueo del Texto Leído durante Grabaciones Activas
+
+- **Fecha:** 2026-12-21
+- **Estado:** Aceptada e implementada en `feat/phase-2-mcp`
+- **Contexto:** Cuando una persona edita o graba un guion en el navegador mientras uno o varios asistentes MCP operan sobre el mismo proyecto, deben evitarse dos riesgos críticos: (a) que una edición simultánea sobrescriba en silencio el trabajo del usuario o del asistente, y (b) que el servidor MCP modifique el texto que el usuario está leyendo frente a la cámara en mitad de una grabación sin su confirmación explícita.
+- **Decisión:** Implementar defensa en profundidad en **ambas capas**:
+  1. **Bloqueo en servidor MCP (`assertSafeForMcpProjectMutation`):** Mientras cualquier pestaña conectada reporte `state === "recording"` o `state === "countdown"` sobre `projectId`, el servidor rechaza con `[CONFLICT]` toda mutación del texto o de la captura (`create_script`, `update_script`, `add_script_block`, `reorder_script_blocks`, `configure_recording`, y cambios de `showBlockTitles`/`showBlockNotes`/`continuousBlocks` en `configure_teleprompter`). Igualmente rechaza mutaciones si la pestaña reporta cambios locales sin sincronizar (`hasUnsyncedLocalEdits === true`).
+  2. **Concurrencia optimista y retención no destructiva en el navegador (`OpenPrompterApp`):** El cliente web rastrea `lastSyncedRevisionByProject` y `dirtyBaseRevisionByProject`, enviando `expectedUpdatedAt` en cada guardado hacia el puente. Si se produce un cruce en vuelo (`sync_conflict`), una edición MCP concurrente sobre un borrador local sucio, una divergencia offline al reconectar o un evento remoto recibido durante `recording`/`countdown`, el navegador **nunca sobrescribe el proyecto activo**: retiene la versión entrante en `pendingRemoteDecisions` y presenta una barra explícita (`mcp-conflict-banner`, flotante en lectura inmersiva para no desplazar `0.0 px` la primera línea de `UX-002`) con tres acciones sin pérdida de datos: **Conservar mi versión**, **Aplicar versión MCP** o **Guardar copia local y aplicar MCP**.
+
+---
+
+## ADR-017: Causa Raíz Confirmada de `BUG-002` y Arquitectura de Credenciales de Sesión Revocables Persistentes entre Reinicios MCP
+
+- **Fecha:** 2026-12-21
+- **Estado:** Aceptada e implementada en `feat/phase-2-mcp`
+- **Diagnóstico forense (Causa raíz confirmada vs. hipótesis iniciales):**
+  - *Hipótesis iniciales:* (H1) que Antigravity había reiniciado el proceso `stdio` entre las `13:50` y las `16:13` invalidando el token en memoria, o (H2) que la edición se había hecho en `openprompter.html` (`file://`).
+  - *Evidencia real comprobada:* La inspección del sistema (`Get-NetTCPConnection -LocalPort 43110`, `Win32_Process` y `~/.openprompter/bridge.json`) demostró que el proceso `PID 19716` seguía siendo el mismo iniciado a las `12:06:54`, escuchando en `127.0.0.1:43110` pero con `0` conexiones TCP activas. Se confirmaron tres causas raíz complementarias:
+    1. **Credencial confinada a `window.sessionStorage` sin indicador `MCP desconectado`:** Al purgar el fragmento de la URL y guardar el token solo en `sessionStorage`, cualquier nueva pestaña o reapertura en `http://127.0.0.1:43110` arrancaba en modo inactivo sin aviso visual de desconexión.
+    2. **Suspensión de WebSocket tras inactividad prolongada (~2 h 23 min) sin cola de sincronización persistente ni respaldo HTTP `PUT`:** Al editar con el socket cerrado o suspendido, `pushProjectUpdate` descartaba el envío sin registrar estado pendiente persistente.
+    3. **Token de puente 100 % efímero en RAM (`bridge.ts:238`):** Confirmado en código: cada reinicio real del subproceso MCP generaba un token nuevo e invalidaba permanentemente (`401`) todas las sesiones previas del navegador.
+- **Decisión arquitectónica (superior a exponer `bridge.secret` al navegador):**
+  1. **Secreto maestro exclusivo del servidor (`~/.openprompter/bridge.secret`):** 32 bytes CSPRNG escritos atómicamente con permisos restringidos al usuario del SO (`chmod 0600` en POSIX / `icacls` sin herencia en Windows). **Jamás se envía al navegador**; solo deriva por `HMAC-SHA256` la credencial IPC entre procesos Node (Líder ↔ Proxy).
+  2. **Emparejamiento de un solo uso (`#pairCode`) y sesiones revocables hasheadas (`~/.openprompter/sessions.json`):** `open_teleprompter` emite un `pairCode` aleatorio de 256 bits válido por 5 minutos y un solo canje (`POST /api/session/exchange`), entregando al navegador una credencial revocable `sess-<id>.<secret>` guardada en `localStorage` del origen loopback, mientras el servidor almacena únicamente `SHA-256(secret)` en `sessions.json`.
+  3. **Tickets efímeros WebSocket (`POST /api/session/ws-ticket`, TTL 20 s, un solo uso):** Evitan incluir `sessionToken` en URLs `ws://127.0.0.1:<port>/ws?ticket=...`.
+  4. **Reconexión automática, cola offline y revocación explícita:** Reconexión automática tras reinicios del servidor o inactividad (`focus`, `visibilitychange`, `online`) sin recargar ni interrumpir `MediaRecorder`, sincronización *fast-forward* de ediciones offline (`openprompter.mcp.syncState.v1`), 5 estados visibles en UI (`MCP conectado`, `Reconectando MCP…`, `MCP desconectado`, `Cambios pendientes de sincronización`, `Conflicto de versiones`) y revocación inmediata individual (`POST /api/session/revoke`) o global (`--revoke-sessions`).

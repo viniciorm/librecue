@@ -273,6 +273,57 @@ describe("@openprompter/core — UX-002 adaptive layout profiles & MCP/AI sessio
     expect(imported.teleprompter.layoutMode).toBe("auto");
     expect(imported.teleprompter.horizontalAlign).toBe("center");
     expect(imported.teleprompter.showPreview).toBe(true);
+    expect(imported.teleprompter.showBlockTitles).toBe(false);
+    expect(imported.teleprompter.showBlockNotes).toBe(false);
+  });
+
+  it("UX-003: excludes block titles and stage notes from spoken word count and duration estimates, and roundtrips show_titles / show_notes", () => {
+    const baseBlocks = [
+      {
+        id: "b1",
+        title: "Título breve",
+        paragraphs: ["Uno dos tres cuatro cinco seis."]
+      }
+    ];
+    const annotatedBlocks = [
+      {
+        id: "b1",
+        title:
+          "1. Título larguísimo de escena con muchas palabras administrativas que jamás se pronuncian",
+        notes:
+          "Nota escénica extensa para cámara: hacer pausa, mostrar pantalla secundaria, cambiar plano y sonreír.",
+        paragraphs: ["Uno dos tres cuatro cinco seis."]
+      }
+    ];
+
+    const d1 = estimateProjectDuration(baseBlocks, 120);
+    const d2 = estimateProjectDuration(annotatedBlocks, 120);
+    expect(d2.total.wordCount).toBe(6);
+    expect(d2.total.wordCount).toBe(d1.total.wordCount);
+    expect(d2.total.estimatedSeconds).toBe(d1.total.estimatedSeconds);
+
+    const md = `---
+title: "Lectura Continua UX-003"
+locale: es
+layout: notebook
+compact: true
+show_titles: false
+show_notes: true
+---
+
+## 1. Apertura
+> Mirar a la lente
+
+Texto hablado limpio sin interrupciones.`;
+
+    const proj = importProjectFromTextOrMarkdown(md);
+    expect(proj.teleprompter.compactReadingMode).toBe(true);
+    expect(proj.teleprompter.showBlockTitles).toBe(false);
+    expect(proj.teleprompter.showBlockNotes).toBe(true);
+
+    const exportedMd = exportProjectToMarkdown(proj);
+    expect(exportedMd).toContain("show_titles: false");
+    expect(exportedMd).toContain("show_notes: true");
   });
 
   it("roundtrips device layout profiles and parses full AI/MCP session directives from Markdown", () => {

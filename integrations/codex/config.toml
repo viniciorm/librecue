@@ -1,7 +1,7 @@
-# Ejemplo para ~/.codex/config.toml o .codex/config.toml (Fase 2)
+# ~/.codex/config.toml o .codex/config.toml
 [mcp_servers.openprompter]
-command = "npx"
-args = ["-y", "@openprompter/mcp-server"]
+command = "node"
+args = ["<ABSOLUTE_PATH_TO_REPO>/packages/mcp-server/dist/index.js"]
 
 [mcp_servers.openprompter.env]
 OPENPROMPTER_BIND_HOST = "127.0.0.1"
