@@ -368,4 +368,20 @@ Hola a todas y todos desde el teléfono móvil.`;
     expect(aiProj.teleprompter.guideTopPercent).toBe(5);
     expect(aiProj.teleprompter.horizontalAlign).toBe("left");
   });
+
+  it("LibreCue v0.2.1 migration: accepts both openprompter.project.v1 and librecue.project.v1 JSON envelopes seamlessly", () => {
+    const base = createEmptyProject({ name: "Proyecto Retrocompatible", locale: "es" });
+    const exportedLegacyCompatible = exportProjectToJson(base);
+    expect(exportedLegacyCompatible).toContain('"format": "openprompter.project.v1"');
+
+    const importedFromLegacy = importProjectFromJson(exportedLegacyCompatible);
+    expect(importedFromLegacy.name).toBe("Proyecto Retrocompatible");
+
+    const librecueEnvelope = exportedLegacyCompatible.replace(
+      '"format": "openprompter.project.v1"',
+      '"format": "librecue.project.v1"'
+    );
+    const importedFromLibreCue = importProjectFromJson(librecueEnvelope);
+    expect(importedFromLibreCue.name).toBe("Proyecto Retrocompatible");
+  });
 });

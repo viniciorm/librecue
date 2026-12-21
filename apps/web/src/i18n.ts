@@ -2,8 +2,8 @@ import type { SupportedLocale } from "@openprompter/core";
 
 export const UI_STRINGS = {
   es: {
-    appTitle: "OpenPrompter",
-    appTagline: "Teleprompter y estudio local-first",
+    appTitle: "LibreCue",
+    appTagline: "Tus palabras. Tu voz. Tu libertad.",
     navProjects: "Proyectos",
     navEditor: "Editor de guion",
     navPrompter: "Solo Teleprompter",
@@ -134,7 +134,7 @@ export const UI_STRINGS = {
     mcpPairBtn: "🔗 Emparejar MCP",
     mcpDisconnectRevokeBtn: "✕ Desconectar",
     mcpDisconnectConfirm:
-      "¿Desconectar y revocar esta sesión MCP? Podrás seguir usando OpenPrompter localmente y volver a emparejar cuando quieras.",
+      "¿Desconectar y revocar esta sesión MCP? Podrás seguir usando LibreCue localmente y volver a emparejar cuando quieras.",
     mcpPairPrompt:
       "Pega la URL de emparejamiento (#pairCode=...) o ejecuta open_teleprompter desde tu asistente MCP:",
     mcpPairFailedToast:
@@ -239,8 +239,8 @@ export const UI_STRINGS = {
     shortcutFullscreen: "F: Pantalla completa · Esc: Salir / cancelar cuenta regresiva"
   },
   en: {
-    appTitle: "OpenPrompter",
-    appTagline: "Local-first teleprompter & recording studio",
+    appTitle: "LibreCue",
+    appTagline: "Your words. Your voice. Your freedom.",
     navProjects: "Projects",
     navEditor: "Script Editor",
     navPrompter: "Teleprompter Only",
@@ -372,7 +372,7 @@ export const UI_STRINGS = {
     mcpPairBtn: "🔗 Pair MCP",
     mcpDisconnectRevokeBtn: "✕ Disconnect",
     mcpDisconnectConfirm:
-      "Disconnect and revoke this MCP session? You can continue using OpenPrompter locally and re-pair anytime.",
+      "Disconnect and revoke this MCP session? You can continue using LibreCue locally and re-pair anytime.",
     mcpPairPrompt:
       "Paste the pairing URL (#pairCode=...) or run open_teleprompter from your MCP assistant:",
     mcpPairFailedToast:
@@ -486,7 +486,7 @@ export function t(locale: SupportedLocale, key: UiStringKey): string {
 
 export function buildSuggestedAiPrompt(locale: SupportedLocale): string {
   if (locale === "en") {
-    return `Write a natural spoken teleprompter script formatted in Markdown with frontmatter so I can paste it directly into OpenPrompter:
+    return `Write a natural spoken teleprompter script formatted in Markdown with frontmatter so I can paste it directly into LibreCue:
 
 ---
 title: "My Presentation Title"
@@ -516,7 +516,7 @@ Write short conversational sentences (12-20 words each) separated by blank lines
 Continue with natural spoken blocks...`;
   }
 
-  return `Redacta un guion hablado natural para teleprompter en formato Markdown con encabezado para pegarlo directamente en OpenPrompter:
+  return `Redacta un guion hablado natural para teleprompter en formato Markdown con encabezado para pegarlo directamente en LibreCue:
 
 ---
 title: "Título de mi presentación"

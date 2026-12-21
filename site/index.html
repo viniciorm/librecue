@@ -3,36 +3,38 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>OpenPrompter — Teleprompter Open Source, Local-First &amp; MCP (Public Beta v0.2.0)</title>
+    <title>LibreCue — Your words. Your voice. Your freedom. (Public Beta v0.2.1)</title>
     <meta
       name="description"
-      content="Teleprompter gratuito, open source y local-first con grabación de audio/video al ras de la cámara, archivo HTML autónomo sin conexión e integración opcional MCP y Agent Skills."
+      content="LibreCue — Tus palabras. Tu voz. Tu libertad. Teleprompter gratuito, open source (MIT) y local-first con grabación de audio/video al ras de la cámara, archivo HTML autónomo offline (librecue.html) e integración opcional MCP y Agent Skills."
     />
     <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="LibreCue" />
     <meta
       property="og:title"
-      content="OpenPrompter — Teleprompter Open Source, Local-First &amp; MCP (Public Beta v0.2.0)"
+      content="LibreCue — Your words. Your voice. Your freedom. (Public Beta v0.2.1)"
     />
     <meta
       property="og:description"
-      content="Lee al ras de tu cámara, graba audio y video localmente sin cuentas ni claves API, descarga un único HTML offline o conecta asistentes de IA mediante MCP."
+      content="Tus palabras. Tu voz. Tu libertad. Teleprompter open source al ras de la cámara con grabación local de audio/video, HTML autónomo offline e integración MCP opcional."
     />
     <meta property="og:url" content="__PUBLIC_SITE_ORIGIN__/" />
     <meta property="og:image" content="__PUBLIC_SITE_ORIGIN__/og-image.png" />
+    <meta property="og:image:type" content="image/png" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
     <meta
       property="og:image:alt"
-      content="OpenPrompter Public Beta v0.2.0 — Teleprompter al ras de la cámara, HTML autónomo offline y MCP"
+      content="LibreCue Public Beta v0.2.1 — Your words. Your voice. Your freedom."
     />
     <meta name="twitter:card" content="summary_large_image" />
     <meta
       name="twitter:title"
-      content="OpenPrompter — Camera-Flush Open Source Teleprompter &amp; MCP (v0.2.0 Beta)"
+      content="LibreCue — Your words. Your voice. Your freedom. (v0.2.1 Beta)"
     />
     <meta
       name="twitter:description"
-      content="Free, local-first teleprompter with audio/video recording, single-file offline HTML download, and optional MCP + Agent Skills."
+      content="Free, MIT open-source, local-first teleprompter &amp; audio/video studio. Camera-flush reading, single-file offline HTML (librecue.html), and optional MCP + Agent Skills."
     />
     <meta name="twitter:image" content="__PUBLIC_SITE_ORIGIN__/og-image.png" />
     <style>
@@ -46,7 +48,6 @@
         --muted: #cbd5e1;
         --subtle: #94a3b8;
         --accent: #38bdf8;
-        --accent-strong: #0284c7;
         --green: #34d399;
         --amber: #fbbf24;
         --radius: 16px;
@@ -120,7 +121,7 @@
         align-items: center;
         gap: 10px;
         font-weight: 800;
-        font-size: 1.15rem;
+        font-size: 1.18rem;
         color: var(--text);
         text-decoration: none;
       }
@@ -206,8 +207,7 @@
         text-decoration: none;
         transition:
           transform 0.12s ease,
-          border-color 0.12s ease,
-          background 0.12s ease;
+          border-color 0.12s ease;
       }
 
       .btn:hover {
@@ -235,14 +235,14 @@
       }
 
       .hero {
-        padding: 64px 0 44px;
+        padding: 62px 0 44px;
       }
 
       .hero-badges {
         display: flex;
         gap: 10px;
         flex-wrap: wrap;
-        margin-bottom: 18px;
+        margin-bottom: 16px;
       }
 
       .tag {
@@ -260,12 +260,21 @@
         color: #6ee7b7;
       }
 
+      .tagline-kicker {
+        font-size: 1.05rem;
+        font-weight: 800;
+        letter-spacing: 0.03em;
+        text-transform: uppercase;
+        color: #7dd3fc;
+        margin: 0 0 10px;
+      }
+
       h1 {
-        font-size: clamp(2.1rem, 4.5vw, 3.35rem);
+        font-size: clamp(2.15rem, 4.6vw, 3.4rem);
         line-height: 1.1;
         letter-spacing: -0.025em;
         margin: 0 0 18px;
-        max-width: 880px;
+        max-width: 890px;
       }
 
       .gradient-text {
@@ -277,7 +286,7 @@
       .hero-lead {
         font-size: 1.14rem;
         color: var(--muted);
-        max-width: 780px;
+        max-width: 790px;
         margin: 0 0 28px;
       }
 
@@ -316,10 +325,6 @@
         font-size: 0.88rem;
         color: var(--subtle);
         border-top: 1px solid var(--border);
-        display: flex;
-        justify-content: space-between;
-        flex-wrap: wrap;
-        gap: 8px;
       }
 
       section {
@@ -336,7 +341,7 @@
       .section-intro {
         color: var(--muted);
         margin: 0 0 24px;
-        max-width: 780px;
+        max-width: 790px;
       }
 
       .grid-2 {
@@ -490,8 +495,8 @@
       <div class="container topbar-inner">
         <a class="brand" href="#top">
           <span class="brand-dot" aria-hidden="true"></span>
-          <span>OpenPrompter</span>
-          <span class="beta-pill">Public Beta v0.2.0</span>
+          <span>LibreCue</span>
+          <span class="beta-pill">Public Beta v0.2.1</span>
         </a>
         <div class="nav-actions">
           <nav class="nav-links" aria-label="Primary">
@@ -505,7 +510,7 @@
             <button type="button" class="lang-btn" id="btn-es" aria-pressed="true">ES</button>
             <button type="button" class="lang-btn" id="btn-en" aria-pressed="false">EN</button>
           </div>
-          <a class="btn btn-primary btn-sm" href="./app/">
+          <a class="btn btn-primary btn-sm" href="./app/" data-testid="landing-open-app-top">
             <span data-es>Abrir teleprompter</span>
             <span data-en>Open teleprompter</span>
           </a>
@@ -518,15 +523,20 @@
         <div class="hero-badges">
           <span class="tag green">MIT Open Source</span>
           <span class="tag">
-            <span data-es>100 % Local-First &bull; Sin registro ni claves API</span>
-            <span data-en>100% Local-First &bull; No sign-up or API keys</span>
+            <span data-es>100 % Local-First &bull; Gratuito &bull; Sin registro ni publicidad</span>
+            <span data-en>100% Local-First &bull; Free &bull; No sign-up or ads</span>
           </span>
           <span class="tag">Web + Offline HTML + MCP</span>
         </div>
 
+        <p class="tagline-kicker">
+          <span data-es>Tus palabras. Tu voz. Tu libertad.</span>
+          <span data-en>Your words. Your voice. Your freedom.</span>
+        </p>
+
         <h1>
           <span data-es>
-            Lee <span class="gradient-text">al ras de tu cámara</span> y graba sin perder la mirada natural.
+            Lee <span class="gradient-text">al ras de tu cámara</span> y graba manteniendo una mirada natural.
           </span>
           <span data-en>
             Read <span class="gradient-text">flush with your camera</span> and record with natural eye contact.
@@ -535,31 +545,36 @@
 
         <p class="hero-lead">
           <span data-es>
-            <strong>OpenPrompter</strong> es un teleprompter gratuito, open source y local-first con estudio de
-            grabación de audio y video integrado. Funciona directamente en tu navegador, como un único archivo
-            <code>openprompter.html</code> sin conexión a Internet, o conectado opcionalmente a tus asistentes de IA
-            mediante <strong>Model Context Protocol (MCP)</strong> y <strong>Agent Skills</strong>.
+            <strong>LibreCue</strong> es un teleprompter gratuito, open source y local-first con estudio de grabación
+            de audio y video integrado. Úsalo directamente en el navegador, descarga un único archivo
+            <code>librecue.html</code> que funciona sin conexión a Internet, o conéctalo opcionalmente a tus asistentes
+            de IA mediante <strong>Model Context Protocol (MCP)</strong> y <strong>Agent Skills</strong>.
           </span>
           <span data-en>
-            <strong>OpenPrompter</strong> is a free, open-source, local-first teleprompter with built-in audio and
-            video recording. Run it directly in your browser, download a single self-contained
-            <code>openprompter.html</code> file that works 100% offline, or optionally connect AI assistants via
+            <strong>LibreCue</strong> is a free, open-source, local-first teleprompter with built-in audio and video
+            recording. Run it directly in your browser, download a single self-contained
+            <code>librecue.html</code> file that works 100% offline, or optionally connect AI assistants via
             <strong>Model Context Protocol (MCP)</strong> and <strong>Agent Skills</strong>.
           </span>
         </p>
 
         <div class="cta-row">
-          <a class="btn btn-primary" href="./app/">
-            <span data-es>&#9654; Abrir teleprompter web</span>
-            <span data-en>&#9654; Open web teleprompter</span>
+          <a class="btn btn-primary" href="./app/" data-testid="landing-open-app-hero">
+            <span data-es>&#9654; Abrir teleprompter</span>
+            <span data-en>&#9654; Open teleprompter</span>
           </a>
-          <a class="btn btn-secondary" href="./openprompter.html" download="openprompter.html">
-            <span data-es>&#8681; Descargar HTML autónomo (Offline)</span>
-            <span data-en>&#8681; Download standalone HTML (Offline)</span>
+          <a
+            class="btn btn-secondary"
+            href="./librecue.html"
+            download="librecue.html"
+            data-testid="landing-download-html"
+          >
+            <span data-es>&#8681; Descargar HTML autónomo (librecue.html)</span>
+            <span data-en>&#8681; Download standalone HTML (librecue.html)</span>
           </a>
           <a
             class="btn"
-            href="https://github.com/viniciorm/openprompter"
+            href="https://github.com/viniciorm/librecue"
             target="_blank"
             rel="noopener noreferrer"
           >
@@ -567,30 +582,30 @@
           </a>
           <a
             class="btn"
-            href="https://github.com/viniciorm/openprompter/releases/tag/v0.2.0"
+            href="https://github.com/viniciorm/librecue/releases/tag/v0.2.1"
             target="_blank"
             rel="noopener noreferrer"
           >
-            <span>Release v0.2.0</span>
+            <span>Release v0.2.1</span>
           </a>
         </div>
 
-        <div class="hash-note">
-          <span data-es>SHA-256 verificado (<code>openprompter.html</code> v0.2.0):</span>
-          <span data-en>Verified SHA-256 (<code>openprompter.html</code> v0.2.0):</span>
+        <div class="hash-note" data-testid="landing-sha256">
+          <span data-es>SHA-256 verificado (<code>librecue.html</code> v0.2.1):</span>
+          <span data-en>Verified SHA-256 (<code>librecue.html</code> v0.2.1):</span>
           __STANDALONE_SHA256__
         </div>
 
         <figure class="showcase">
           <img
             src="./screenshots/01-notebook-continuous-reading.png"
-            alt="OpenPrompter Notebook Mode camera-flush continuous reading"
+            alt="LibreCue Notebook Mode camera-flush continuous reading"
             loading="eager"
           />
           <figcaption class="showcase-caption">
             <span data-es>
-              <strong>Modo Notebook (UX-002 + UX-003):</strong> primera línea a menos de 20 px del borde superior,
-              lectura continua sin pausas por títulos/notas y vista previa flotante sin audio en parlantes.
+              <strong>Modo Notebook (UX-002 + UX-003):</strong> primera línea hablada a menos de 20 px del borde
+              superior, lectura continua sin pausas por títulos/notas y vista previa flotante sin audio en parlantes.
             </span>
             <span data-en>
               <strong>Notebook Mode (UX-002 + UX-003):</strong> first spoken line within 20 px of the top edge,
@@ -608,10 +623,12 @@
         <p class="section-intro">
           <span data-es>
             Ninguna función esencial de lectura, edición o grabación depende de inteligencia artificial, servidores
-            externos ni cuentas de usuario.
+            externos, claves API ni cuentas de usuario. Totalmente compatible con proyectos
+            <code>openprompter.project.v1</code>.
           </span>
           <span data-en>
-            No core reading, scripting, or recording feature depends on AI services, external servers, or user accounts.
+            No core reading, scripting, or recording feature depends on AI services, external servers, API keys, or
+            user accounts. 100% compatible with <code>openprompter.project.v1</code> projects.
           </span>
         </p>
 
@@ -623,11 +640,11 @@
             </h3>
             <p>
               <span data-es>
-                Abre <a href="./app/">OpenPrompter Web</a> al instante en notebooks, escritorios o celulares con 6
+                Abre <a href="./app/">LibreCue Web</a> al instante en notebooks, escritorios o celulares con 6
                 distribuciones adaptativas, diagnósticos reales del sensor y guardado local en IndexedDB.
               </span>
               <span data-en>
-                Launch <a href="./app/">OpenPrompter Web</a> instantly on laptops, desktops, or phones with 6 adaptive
+                Launch <a href="./app/">LibreCue Web</a> instantly on laptops, desktops, or phones with 6 adaptive
                 layouts, honest sensor diagnostics, and local IndexedDB storage.
               </span>
             </p>
@@ -640,14 +657,13 @@
             </h3>
             <p>
               <span data-es>
-                Descarga <a href="./openprompter.html" download="openprompter.html"><code>openprompter.html</code></a>
-                (~267 KB): un único archivo sin CDNs ni conexiones automáticas de red que puedes abrir con doble clic o
-                compartir por correo o mensajería.
+                Descarga <a href="./librecue.html" download="librecue.html"><code>librecue.html</code></a> (~267 KB):
+                un único archivo sin CDNs ni conexiones automáticas de red que puedes ejecutar sin Internet con doble
+                clic.
               </span>
               <span data-en>
-                Download <a href="./openprompter.html" download="openprompter.html"><code>openprompter.html</code></a>
-                (~267 KB): a single file with zero CDNs and zero automatic network calls that runs offline via
-                double-click.
+                Download <a href="./librecue.html" download="librecue.html"><code>librecue.html</code></a> (~267 KB):
+                a single file with zero CDNs and zero automatic network calls that runs offline via double-click.
               </span>
             </p>
           </div>
@@ -673,11 +689,11 @@
             <h3>4. Agent Skill Portable</h3>
             <p>
               <span data-es>
-                Estándar abierto <code>agentskills.io</code> (<code>skills/openprompter/SKILL.md</code>) para estructurar
+                Estándar abierto <code>agentskills.io</code> (<code>skills/librecue/SKILL.md</code>) para estructurar
                 pitches, demos y guiones naturales por duración objetivo, con o sin servidor MCP.
               </span>
               <span data-en>
-                Open <code>agentskills.io</code> specification (<code>skills/openprompter/SKILL.md</code>) teaching AI
+                Open <code>agentskills.io</code> specification (<code>skills/librecue/SKILL.md</code>) teaching AI
                 assistants to craft spoken scripts, pitches, and demos timed to target durations — with or without MCP.
               </span>
             </p>
@@ -688,7 +704,7 @@
           <figure class="shot-card">
             <img
               src="./screenshots/02-studio-mcp-diagnostics.png"
-              alt="OpenPrompter Recording Studio and sensor diagnostics"
+              alt="LibreCue Recording Studio and sensor diagnostics"
               loading="lazy"
             />
             <figcaption>
@@ -706,7 +722,7 @@
           <figure class="shot-card">
             <img
               src="./screenshots/03-script-editor-blocks.png"
-              alt="OpenPrompter block script editor and duration calculator"
+              alt="LibreCue block script editor and duration calculator"
               loading="lazy"
             />
             <figcaption>
@@ -730,14 +746,13 @@
         </h2>
         <p class="section-intro">
           <span data-es>
-            Durante la Public Beta <code>v0.2.0</code>, el servidor <code>@openprompter/mcp-server</code> se compila y
-            ejecuta localmente desde el repositorio (Node.js &ge; 22.12 y <code>pnpm</code> &ge; 10), sincronizando en
-            tiempo real con el navegador en <code>127.0.0.1:43110</code> e impidiendo modificar el guion durante una
-            grabación activa.
+            Durante la Public Beta <code>v0.2.1</code>, el servidor MCP de LibreCue se compila y ejecuta localmente
+            desde el repositorio (Node.js &ge; 22.12 y <code>pnpm</code> &ge; 10), sincronizando en tiempo real con el
+            navegador en <code>127.0.0.1:43110</code> e impidiendo modificar el guion durante una grabación activa.
           </span>
           <span data-en>
-            During Public Beta <code>v0.2.0</code>, <code>@openprompter/mcp-server</code> builds and runs locally from
-            source (Node.js &ge; 22.12 and <code>pnpm</code> &ge; 10), syncing live with your browser on
+            During Public Beta <code>v0.2.1</code>, the LibreCue MCP server builds and runs locally from source
+            (Node.js &ge; 22.12 and <code>pnpm</code> &ge; 10), syncing live with your browser on
             <code>127.0.0.1:43110</code> while locking spoken text during active recordings.
           </span>
         </p>
@@ -752,17 +767,17 @@
               <span data-es>Clona el repositorio, compila una vez y apunta tu cliente MCP a <code>dist/index.js</code>:</span>
               <span data-en>Clone the repo, build once, and point your MCP client to <code>dist/index.js</code>:</span>
             </p>
-            <pre><code>git clone https://github.com/viniciorm/openprompter.git
-cd openprompter
+            <pre><code>git clone https://github.com/viniciorm/librecue.git
+cd librecue
 pnpm install &amp;&amp; pnpm run build</code></pre>
             <pre><code>{
   "mcpServers": {
-    "openprompter": {
+    "librecue": {
       "command": "node",
       "args": ["&lt;ABSOLUTE_PATH_TO_REPO&gt;/packages/mcp-server/dist/index.js"],
       "env": {
-        "OPENPROMPTER_BIND_HOST": "127.0.0.1",
-        "OPENPROMPTER_PORT": "43110"
+        "LIBRECUE_BIND_HOST": "127.0.0.1",
+        "LIBRECUE_PORT": "43110"
       }
     }
   }
@@ -776,29 +791,29 @@ pnpm install &amp;&amp; pnpm run build</code></pre>
             </h3>
             <p>
               <span data-es>
-                La Skill <a href="https://github.com/viniciorm/openprompter/blob/main/skills/openprompter/SKILL.md" target="_blank" rel="noopener noreferrer"><code>skills/openprompter/SKILL.md</code></a>
+                La Skill <a href="https://github.com/viniciorm/librecue/blob/main/skills/librecue/SKILL.md" target="_blank" rel="noopener noreferrer"><code>skills/librecue/SKILL.md</code></a>
                 se autodescubre en el repositorio (<code>.agents/skills.json</code>) o puede vincularse globalmente:
               </span>
               <span data-en>
-                The <a href="https://github.com/viniciorm/openprompter/blob/main/skills/openprompter/SKILL.md" target="_blank" rel="noopener noreferrer"><code>skills/openprompter/SKILL.md</code></a>
+                The <a href="https://github.com/viniciorm/librecue/blob/main/skills/librecue/SKILL.md" target="_blank" rel="noopener noreferrer"><code>skills/librecue/SKILL.md</code></a>
                 skill is auto-discovered in-repo (<code>.agents/skills.json</code>) or can be linked globally:
               </span>
             </p>
             <pre><code># Google Antigravity
-~/.gemini/config/skills/openprompter
+~/.gemini/config/skills/librecue
 
 # OpenAI Codex CLI &amp; Desktop
-~/.codex/skills/openprompter</code></pre>
+~/.codex/skills/librecue</code></pre>
             <p style="margin-top: 12px">
               <span data-es>
                 <strong>¿Usas ChatGPT Web, Claude Web o Gemini sin MCP?</strong> Adjunta
                 <code>SKILL.md</code> o usa el botón <em>«Pegar guion / IA»</em> dentro del teleprompter para importar
-                Markdown o JSON directamente en <code>openprompter.html</code>.
+                Markdown o JSON directamente en <code>librecue.html</code>.
               </span>
               <span data-en>
                 <strong>Using ChatGPT Web, Claude Web, or Gemini without MCP?</strong> Attach
                 <code>SKILL.md</code> or click <em>“Paste script / AI”</em> inside the teleprompter to import Markdown
-                or JSON directly into <code>openprompter.html</code>.
+                or JSON directly into <code>librecue.html</code>.
               </span>
             </p>
           </div>
@@ -830,8 +845,8 @@ pnpm install &amp;&amp; pnpm run build</code></pre>
                   <span data-en>Platform / Integration</span>
                 </th>
                 <th>
-                  <span data-es>Estado en v0.2.0 Beta</span>
-                  <span data-en>v0.2.0 Beta Status</span>
+                  <span data-es>Estado en v0.2.1 Beta</span>
+                  <span data-en>v0.2.1 Beta Status</span>
                 </th>
                 <th>
                   <span data-es>Alcance comprobado</span>
@@ -847,8 +862,8 @@ pnpm install &amp;&amp; pnpm run build</code></pre>
                   <span data-en>Verified (Physical hardware + E2E)</span>
                 </td>
                 <td>
-                  <span data-es>Cámara, micrófono y parlantes reales, Modo Notebook (&lt;20 px), grabación video/audio, recuperación IndexedDB y <code>openprompter.html</code> offline (<code>file://</code>).</span>
-                  <span data-en>Physical camera, mic &amp; speakers, Notebook Mode (&lt;20 px), audio/video capture, IndexedDB crash recovery, and offline <code>openprompter.html</code> (<code>file://</code>).</span>
+                  <span data-es>Cámara, micrófono y parlantes reales, Modo Notebook (&lt;20 px), grabación video/audio, recuperación IndexedDB y <code>librecue.html</code> offline (<code>file://</code>).</span>
+                  <span data-en>Physical camera, mic &amp; speakers, Notebook Mode (&lt;20 px), audio/video capture, IndexedDB crash recovery, and offline <code>librecue.html</code> (<code>file://</code>).</span>
                 </td>
               </tr>
               <tr>
@@ -901,8 +916,8 @@ pnpm install &amp;&amp; pnpm run build</code></pre>
 
         <div class="card">
           <h3>
-            <span data-es>Limitaciones conocidas de la Beta v0.2.0</span>
-            <span data-en>Known v0.2.0 Beta limitations</span>
+            <span data-es>Limitaciones conocidas de la Beta v0.2.1</span>
+            <span data-en>Known v0.2.1 Beta limitations</span>
           </h3>
           <ul class="clean-list">
             <li>
@@ -910,11 +925,11 @@ pnpm install &amp;&amp; pnpm run build</code></pre>
               <span data-en><strong>Browser <code>file://</code> restrictions:</strong> strict browser modes or mobile file viewers (<code>content://</code> / Safari) may restrict camera permissions or <code>IndexedDB</code> on local files; use the hosted HTTPS Web app or JSON export when needed.</span>
             </li>
             <li>
-              <span data-es><strong>Toma activa reciente:</strong> la versión <code>v0.2.0</code> conserva y recupera la toma activa/reciente para descarga inmediata (WebM / MP4 según soporte nativo del navegador); la biblioteca histórica multi-toma, grabación de pantalla y subtítulos SRT/VTT forman parte de la Fase 3.</span>
-              <span data-en><strong>Single active take storage:</strong> <code>v0.2.0</code> preserves and recovers the active/most recent take for download (native browser WebM / MP4); multi-take library, screen recording, and SRT/VTT captions are planned for Phase 3.</span>
+              <span data-es><strong>Toma activa reciente:</strong> la versión <code>v0.2.1</code> conserva y recupera la toma activa/reciente para descarga inmediata (WebM / MP4 según soporte nativo del navegador); la biblioteca local multi-toma, grabación de pantalla, cámara flotante y subtítulos SRT/VTT forman parte de la Fase 3.</span>
+              <span data-en><strong>Single active take storage:</strong> <code>v0.2.1</code> preserves and recovers the active/most recent take for download (native browser WebM / MP4); multi-take library, screen recording, floating camera, and SRT/VTT captions are in Phase 3.</span>
             </li>
             <li>
-              <span data-es><strong>Distribución MCP desde código fuente:</strong> el paquete npm aún no se ha publicado en el registro público mientras se cierra la validación comunitaria de la Beta.</span>
+              <span data-es><strong>Distribución MCP desde código fuente:</strong> los paquetes npm aún no se han publicado en el registro público mientras se recoge retroalimentación de la Public Beta.</span>
               <span data-en><strong>Source-built MCP server:</strong> npm registry packages are not yet published while community Beta feedback is collected.</span>
             </li>
           </ul>
@@ -923,13 +938,13 @@ pnpm install &amp;&amp; pnpm run build</code></pre>
 
       <section id="docs">
         <h2>
-          <span data-es>Documentación técnica</span>
-          <span data-en>Technical documentation</span>
+          <span data-es>Documentación técnica y migración</span>
+          <span data-en>Technical documentation &amp; migration</span>
         </h2>
         <div class="grid-4">
           <a
             class="card"
-            href="https://github.com/viniciorm/openprompter/blob/main/README.md"
+            href="https://github.com/viniciorm/librecue/blob/main/README.md"
             target="_blank"
             rel="noopener noreferrer"
           >
@@ -941,7 +956,7 @@ pnpm install &amp;&amp; pnpm run build</code></pre>
           </a>
           <a
             class="card"
-            href="https://github.com/viniciorm/openprompter/blob/main/integrations/README.md"
+            href="https://github.com/viniciorm/librecue/blob/main/integrations/README.md"
             target="_blank"
             rel="noopener noreferrer"
           >
@@ -956,22 +971,22 @@ pnpm install &amp;&amp; pnpm run build</code></pre>
           </a>
           <a
             class="card"
-            href="https://github.com/viniciorm/openprompter/blob/main/docs/EXCHANGE_FORMAT.md"
+            href="https://github.com/viniciorm/librecue/blob/main/docs/MIGRATION_FROM_OPENPROMPTER.md"
             target="_blank"
             rel="noopener noreferrer"
           >
             <h3>
-              <span data-es>Formato de Intercambio</span>
-              <span data-en>Exchange Format</span>
+              <span data-es>Migración desde OpenPrompter</span>
+              <span data-en>Migrating from OpenPrompter</span>
             </h3>
             <p>
-              <span data-es>Esquema <code>openprompter.project.v1</code> JSON y Markdown con frontmatter.</span>
-              <span data-en><code>openprompter.project.v1</code> JSON schema and Markdown frontmatter spec.</span>
+              <span data-es>Compatibilidad total con proyectos <code>openprompter.project.v1</code>, sesiones y MCP.</span>
+              <span data-en>Seamless compatibility with <code>openprompter.project.v1</code> projects, sessions &amp; MCP.</span>
             </p>
           </a>
           <a
             class="card"
-            href="https://github.com/viniciorm/openprompter/blob/main/SECURITY.md"
+            href="https://github.com/viniciorm/librecue/blob/main/SECURITY.md"
             target="_blank"
             rel="noopener noreferrer"
           >
@@ -994,18 +1009,18 @@ pnpm install &amp;&amp; pnpm run build</code></pre>
         </h2>
         <p class="section-intro">
           <span data-es>
-            OpenPrompter es software libre bajo licencia MIT. Buscamos especialmente reportes de prueba en dispositivos
+            LibreCue es software libre bajo licencia MIT. Buscamos especialmente reportes de prueba en dispositivos
             físicos Android, iOS y macOS, así como validaciones MCP en Claude Desktop, Claude Code, Cursor y VS Code.
           </span>
           <span data-en>
-            OpenPrompter is MIT-licensed free software. We especially welcome test reports on physical Android, iOS, and
+            LibreCue is MIT-licensed free software. We especially welcome test reports on physical Android, iOS, and
             macOS devices, plus MCP client validations on Claude Desktop, Claude Code, Cursor, and VS Code.
           </span>
         </p>
         <div class="cta-row">
           <a
             class="btn"
-            href="https://github.com/viniciorm/openprompter/issues"
+            href="https://github.com/viniciorm/librecue/issues"
             target="_blank"
             rel="noopener noreferrer"
           >
@@ -1014,7 +1029,7 @@ pnpm install &amp;&amp; pnpm run build</code></pre>
           </a>
           <a
             class="btn"
-            href="https://github.com/viniciorm/openprompter/blob/main/CONTRIBUTING.md"
+            href="https://github.com/viniciorm/librecue/blob/main/CONTRIBUTING.md"
             target="_blank"
             rel="noopener noreferrer"
           >
@@ -1023,7 +1038,7 @@ pnpm install &amp;&amp; pnpm run build</code></pre>
           </a>
           <a
             class="btn"
-            href="https://github.com/viniciorm/openprompter/blob/main/ROADMAP.md"
+            href="https://github.com/viniciorm/librecue/blob/main/ROADMAP.md"
             target="_blank"
             rel="noopener noreferrer"
           >
@@ -1036,18 +1051,18 @@ pnpm install &amp;&amp; pnpm run build</code></pre>
     <footer>
       <div class="container">
         <p style="margin: 0 0 6px">
-          <strong>OpenPrompter Public Beta v0.2.0</strong> &bull;
-          <a href="https://github.com/viniciorm/openprompter/blob/main/LICENSE">MIT License</a> &bull;
-          <a href="https://github.com/viniciorm/openprompter">github.com/viniciorm/openprompter</a>
+          <strong>LibreCue Public Beta v0.2.1</strong> &bull;
+          <span data-es>Tus palabras. Tu voz. Tu libertad.</span>
+          <span data-en>Your words. Your voice. Your freedom.</span> &bull;
+          <a href="https://github.com/viniciorm/librecue/blob/main/LICENSE">MIT License</a> &bull;
+          <a href="https://github.com/viniciorm/librecue">github.com/viniciorm/librecue</a>
         </p>
         <p style="margin: 0">
           <span data-es>
-            Proyecto open source independiente, sin cuentas, sin telemetría y sin afiliación con aplicaciones móviles
-            comerciales homónimas.
+            Gratuito, sin cuentas, sin publicidad, sin telemetría y sin dependencias obligatorias de IA.
           </span>
           <span data-en>
-            Independent open-source project with zero accounts, zero telemetry, and no affiliation with third-party
-            mobile apps of a similar name.
+            Free, zero accounts, zero ads, zero telemetry, and zero mandatory AI dependencies.
           </span>
         </p>
       </div>
@@ -1058,7 +1073,7 @@ pnpm install &amp;&amp; pnpm run build</code></pre>
         const root = document.documentElement;
         const btnEs = document.getElementById("btn-es");
         const btnEn = document.getElementById("btn-en");
-        const storageKey = "openprompter.landing.lang";
+        const storageKey = "librecue.landing.lang";
 
         function applyLang(lang, persist) {
           const normalized = lang === "en" ? "en" : "es";

@@ -5,18 +5,18 @@ import { viteSingleFile } from "vite-plugin-singlefile";
 
 function renameStandaloneArtifact(): Plugin {
   return {
-    name: "openprompter-rename-standalone",
+    name: "librecue-rename-standalone",
     closeBundle() {
       const outDir = resolve(import.meta.dirname, "dist/standalone");
       const srcHtml = resolve(outDir, "index.html");
-      const targetHtml = resolve(outDir, "openprompter.html");
+      const targetHtml = resolve(outDir, "librecue.html");
       if (existsSync(srcHtml)) {
         renameSync(srcHtml, targetHtml);
       }
       const webPublicCopyDir = resolve(import.meta.dirname, "dist/web");
       if (existsSync(targetHtml) && existsSync(webPublicCopyDir)) {
         mkdirSync(webPublicCopyDir, { recursive: true });
-        copyFileSync(targetHtml, resolve(webPublicCopyDir, "openprompter.html"));
+        copyFileSync(targetHtml, resolve(webPublicCopyDir, "librecue.html"));
       }
     }
   };

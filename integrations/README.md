@@ -1,8 +1,8 @@
-# Integraciones MCP — OpenPrompter (Fase 2)
+# Integraciones MCP — LibreCue (`v0.2.1` Public Beta)
 
-El servidor **`@openprompter/mcp-server`** utiliza el SDK oficial vigente (`@modelcontextprotocol/server` v2.6) sobre transporte local **`stdio`** y sincroniza el estado efectivo con la interfaz web a través de un puente autenticado enlazado exclusivamente a **`127.0.0.1`** (`OPENPROMPTER_PORT=43110` por defecto).
+El servidor MCP de **LibreCue** (paquete interno `@openprompter/mcp-server`, 100 % retrocompatible con proyectos `openprompter.project.v1` y almacenes `~/.openprompter/`) utiliza el SDK oficial vigente (`@modelcontextprotocol/server` v2.6) sobre transporte local **`stdio`** y sincroniza el estado efectivo con la interfaz web a través de un puente autenticado enlazado exclusivamente a **`127.0.0.1`** (`LIBRECUE_PORT=43110` / `OPENPROMPTER_PORT=43110` por defecto).
 
-> **Independencia total:** Instalar o ejecutar el servidor MCP es **100 % opcional**. Tanto la aplicación web (`apps/web/dist/web/`) como el archivo único descargable (`openprompter.html`) funcionan completamente sin servidor MCP, sin claves API y sin conexión a Internet.
+> **Independencia total:** Instalar o ejecutar el servidor MCP es **100 % opcional**. Tanto la aplicación web (`apps/web/dist/web/`) como el archivo único descargable (`librecue.html`) funcionan completamente sin servidor MCP, sin claves API y sin conexión a Internet.
 
 ---
 
@@ -16,8 +16,8 @@ While running from source during the Public Beta (`v0.2.0`, prior to publishing 
 
 ### Pasos (Windows PowerShell / macOS / Linux)
 ```bash
-git clone https://github.com/viniciorm/openprompter.git
-cd openprompter
+git clone https://github.com/viniciorm/librecue.git
+cd librecue
 pnpm install
 pnpm run build
 ```
@@ -25,12 +25,12 @@ pnpm run build
 Esto genera:
 - El ejecutable MCP ESM en `packages/mcp-server/dist/index.js`
 - La aplicación web servida localmente por el puente en `apps/web/dist/web/`
-- El archivo autónomo offline en `apps/web/dist/standalone/openprompter.html`
+- El archivo autónomo offline en `apps/web/dist/standalone/librecue.html`
 
 ### Rutas de ejemplo para `<ABSOLUTE_PATH_TO_REPO>`
-- **Windows:** `C:\\Users\\<usuario>\\Documents\\GitHub\\openprompter\\packages\\mcp-server\\dist\\index.js`
-- **macOS:** `/Users/<usuario>/openprompter/packages/mcp-server/dist/index.js`
-- **Linux:** `/home/<usuario>/openprompter/packages/mcp-server/dist/index.js`
+- **Windows:** `C:\\Users\\<usuario>\\Documents\\GitHub\\librecue\\packages\\mcp-server\\dist\\index.js`
+- **macOS:** `/Users/<usuario>/librecue/packages/mcp-server/dist/index.js`
+- **Linux:** `/home/<usuario>/librecue/packages/mcp-server/dist/index.js`
 
 *(Nota sobre distribución futura en Fase 4: una vez aprobado el nombre definitivo y publicado el paquete en npm, el comando podrá simplificarse a `npx -y @openprompter/mcp-server` o instalarse globalmente con `npm install -g @openprompter/mcp-server`).*
 

@@ -205,3 +205,15 @@
   2. **Emparejamiento de un solo uso (`#pairCode`) y sesiones revocables hasheadas (`~/.openprompter/sessions.json`):** `open_teleprompter` emite un `pairCode` aleatorio de 256 bits válido por 5 minutos y un solo canje (`POST /api/session/exchange`), entregando al navegador una credencial revocable `sess-<id>.<secret>` guardada en `localStorage` del origen loopback, mientras el servidor almacena únicamente `SHA-256(secret)` en `sessions.json`.
   3. **Tickets efímeros WebSocket (`POST /api/session/ws-ticket`, TTL 20 s, un solo uso):** Evitan incluir `sessionToken` en URLs `ws://127.0.0.1:<port>/ws?ticket=...`.
   4. **Reconexión automática, cola offline y revocación explícita:** Reconexión automática tras reinicios del servidor o inactividad (`focus`, `visibilitychange`, `online`) sin recargar ni interrumpir `MediaRecorder`, sincronización *fast-forward* de ediciones offline (`openprompter.mcp.syncState.v1`), 5 estados visibles en UI (`MCP conectado`, `Reconectando MCP…`, `MCP desconectado`, `Cambios pendientes de sincronización`, `Conflicto de versiones`) y revocación inmediata individual (`POST /api/session/revoke`) o global (`--revoke-sessions`).
+
+---
+
+## ADR-018: Adopción definitiva de la identidad `LibreCue` (`v0.2.1`) con retrocompatibilidad sin pérdida de datos
+
+- **Fecha:** 2026-12-21
+- **Estado:** Aceptado e implementado (`v0.2.1` Public Beta)
+- **Contexto:** La auditoría previa al lanzamiento público demostró que `OpenPrompter` presenta alta colisión en la categoría de teleprompters (`openprompter.app` en iOS y múltiples repositorios homónimos), mientras que **`LibreCue`** tiene cero colisiones funcionales en teleprompters/video, disponibilidad del 100 % en npm (`librecue`, `@librecue/*`) y dominios `.org` / `.dev` libres. Al mismo tiempo, era imprescindible no perder proyectos locales, grabaciones activas, preferencias ni sesiones MCP ya configuradas.
+- **Decisión:**
+  1. Adoptar **`LibreCue`** (*"Your words. Your voice. Your freedom."* / *"Tus palabras. Tu voz. Tu libertad."*) como identidad pública definitiva desde `v0.2.1`, renombrando el repositorio a `viniciorm/librecue` y generando el artefacto autónomo **`librecue.html`**.
+  2. Mantener el sobre de exportación `"format": "openprompter.project.v1"` como formato canónico retrocompatible y aceptar también `"librecue.project.v1"` al importar.
+  3. Conservar temporalmente las claves internas de `IndexedDB` / `localStorage`, los nombres de paquetes internos del workspace (`@openprompter/*`) y los 17 nombres de herramientas MCP, además de detectar automáticamente `~/.openprompter/` cuando exista en disco para garantizar cero pérdida de datos en instalaciones previas (`docs/MIGRATION_FROM_OPENPROMPTER.md`).

@@ -1,10 +1,7 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { resolve } from "node:path";
 
-const standalonePath = resolve(
-  import.meta.dirname,
-  "../apps/web/dist/standalone/openprompter.html"
-);
+const standalonePath = resolve(import.meta.dirname, "../apps/web/dist/standalone/librecue.html");
 
 if (!existsSync(standalonePath)) {
   console.error(`[verify-singlefile] FAIL: Missing artifact at ${standalonePath}`);
@@ -40,9 +37,9 @@ if (
   errors.push("Found external CDN or remote font reference.");
 }
 
-// 3. Verificar ausencia total de branding heredado (TRAMA / CulturaGO / Stellar)
+// 3. Verificar ausencia total de branding heredado del prototipo inicial
 if (/\b(?:TRAMA|CulturaGO|Stellar|Trustless\s*Work)\b/i.test(html)) {
-  errors.push("Found legacy branding/script leakage (TRAMA/CulturaGO/Stellar) in build output.");
+  errors.push("Found legacy prototype branding/script leakage in build output.");
 }
 
 if (errors.length > 0) {
@@ -54,5 +51,5 @@ if (errors.length > 0) {
 }
 
 console.log(
-  `[verify-singlefile] PASS: openprompter.html is 100% self-contained (${(sizeBytes / 1024).toFixed(2)} KB, zero external assets, zero legacy branding).`
+  `[verify-singlefile] PASS: librecue.html is 100% self-contained (${(sizeBytes / 1024).toFixed(2)} KB, zero external assets, zero legacy branding).`
 );

@@ -1414,23 +1414,25 @@ export class OpenPrompterApp {
   }
 
   private async downloadStandaloneHtml(): Promise<void> {
-    // 1. Si estamos en aplicación web servida por HTTP/HTTPS, intentar descargar el openprompter.html compilado
+    // 1. Si estamos en aplicación web servida por HTTP/HTTPS, intentar descargar el librecue.html compilado
     if (window.location.protocol === "http:" || window.location.protocol === "https:") {
-      try {
-        const res = await fetch("./openprompter.html", { cache: "no-store" });
-        if (res.ok) {
-          const text = await res.text();
-          if (text.includes("<!DOCTYPE html") || text.includes("<html")) {
-            this.triggerTextDownload("openprompter.html", text, "text/html;charset=utf-8");
-            return;
+      for (const candidateUrl of ["./librecue.html", "./openprompter.html"]) {
+        try {
+          const res = await fetch(candidateUrl, { cache: "no-store" });
+          if (res.ok) {
+            const text = await res.text();
+            if (text.includes("<!DOCTYPE html") || text.includes("<html")) {
+              this.triggerTextDownload("librecue.html", text, "text/html;charset=utf-8");
+              return;
+            }
           }
+        } catch {
+          // Continuar al siguiente candidato o fallback de serialización limpia
         }
-      } catch {
-        // Fallback a serialización limpia del documento actual
       }
     }
 
-    // 2. En ejecución directa desde openprompter.html (file://) o entorno dev:
+    // 2. En ejecución directa desde librecue.html (file://) o entorno dev:
     // Clonar el árbol HTML vaciando #app para no filtrar guiones personales del usuario
     const clone = document.documentElement.cloneNode(true) as HTMLElement;
     const appMount = clone.querySelector("#app");
@@ -1441,7 +1443,7 @@ export class OpenPrompterApp {
       node.remove();
     }
     const serialized = `<!DOCTYPE html>\n${clone.outerHTML}`;
-    this.triggerTextDownload("openprompter.html", serialized, "text/html;charset=utf-8");
+    this.triggerTextDownload("librecue.html", serialized, "text/html;charset=utf-8");
   }
 
   private openFileImportPicker(mode: "json" | "text"): void {
@@ -2126,7 +2128,7 @@ export class OpenPrompterApp {
                     click: () => {
                       const json = exportProjectToJson(p, this.deviceProfiles);
                       this.triggerTextDownload(
-                        `${p.id}.openprompter.json`,
+                        `${p.id}.librecue.json`,
                         json,
                         "application/json;charset=utf-8"
                       );

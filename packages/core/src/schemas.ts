@@ -199,8 +199,10 @@ export const ProjectSchema = z.object({
 });
 export type Project = z.infer<typeof ProjectSchema>;
 
+export const LIBRECUE_EXCHANGE_FORMAT_ID = "librecue.project.v1" as const;
+
 export const ProjectExchangeEnvelopeSchema = z.object({
-  format: z.literal(EXCHANGE_FORMAT_ID),
+  format: z.enum([EXCHANGE_FORMAT_ID, LIBRECUE_EXCHANGE_FORMAT_ID]),
   schemaVersion: z.literal(1),
   exportedAt: z.string(),
   project: ProjectSchema,

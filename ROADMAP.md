@@ -1,4 +1,4 @@
-# Roadmap y Backlog Priorizado — OpenPrompter
+# Roadmap y Backlog Priorizado — LibreCue
 
 ## Visión General de Fases
 
@@ -6,8 +6,8 @@
 | :---: | :--- | :--- | :--- |
 | **Fase 0** | Diagnóstico y fundaciones | **Completada** | Auditoría del HTML base, investigación de nombre, arquitectura unificada, CI y repositorio privado. |
 | **Fase 1** | Teleprompter genérico + `openprompter.html` | **Completada (`v0.1.0` en `main`)** | Proyectos y bloques dinámicos, motor de teleprompter y grabación transparente, modos adaptativos (`UX-002`), ES/EN y HTML autónomo funcional. |
-| **Fase 2** | Integración MCP real + Agent Skill + `UX-003` | **Completada (`v0.2.0` Public Beta en `main`)** | Servidor MCP oficial (`stdio` + puente `127.0.0.1` con sesiones revocables), lectura continua (`UX-003`), Skill portable `v0.2.0`, landing pública ES/EN e interoperabilidad verificada entre Google Antigravity, OpenAI Codex y navegador. |
-| **Fase 3** | Funcionalidades avanzadas | En rama independiente (`feat/phase-3-*`, sin afectar `main`) | Grabación de pantalla, composición de cámara flotante, teleprompter durante demos de software, subtítulos SRT/VTT y biblioteca local de tomas. |
+| **Fase 2** | Integración MCP real + Agent Skill + `UX-003` + Identidad LibreCue | **Completada (`v0.2.1` Public Beta en `main`)** | Servidor MCP oficial (`stdio` + puente `127.0.0.1` con sesiones revocables), lectura continua (`UX-003`), adopción de identidad definitiva **LibreCue (`librecue.html`)** con retrocompatibilidad 100 % `openprompter.project.v1` e interoperabilidad verificada en Antigravity y Codex. |
+| **Fase 3** | Grabación de pantalla, cámara/teleprompter flotante y subtítulos | **Alcance aprobado** (rama independiente `feat/phase-3-*`, tras publicar Beta) | Grabación de pantalla, cámara flotante configurable (burbuja circular mediana inferior derecha por defecto), teleprompter flotante para demos (con aviso en captura de escritorio completo), subtítulos SRT/VTT guiados por lectura (no presentados como ASR acústico) y biblioteca local ligera de tomas. |
 | **Fase 4** | Lanzamiento estable `v1.0.0` (GA) | Planificada tras Public Beta y Fase 3 | Validación comunitaria en dispositivos físicos móviles/macOS y clientes MCP restantes, publicación en npm y release `v1.0.0`. |
 
 ---

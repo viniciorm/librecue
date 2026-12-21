@@ -6,13 +6,15 @@ description: >-
   reading layouts and capture settings, and prepares OpenPrompter projects either through the
   OpenPrompter MCP server or by generating ready-to-import JSON/Markdown files for offline use.
 license: MIT
-compatibility: Portable Agent Skill (agentskills.io). Works standalone in any AI assistant or paired with @openprompter/mcp-server.
+compatibility: Portable Agent Skill (agentskills.io). Compatibility alias for LibreCue (skills/librecue/SKILL.md). Works standalone or paired with the LibreCue MCP server.
 metadata:
   author: viniciorm
-  version: "0.2.0"
+  version: "0.2.1"
 ---
 
-# OpenPrompter Agent Skill
+# LibreCue (formerly OpenPrompter) Agent Skill — Compatibility Alias
+
+> **Note:** The project was renamed to **LibreCue** in `v0.2.1` (`https://github.com/viniciorm/librecue`). Primary skill path: `skills/librecue/SKILL.md`. This `openprompter` skill entry is preserved for seamless backwards compatibility with existing AI assistant configurations.
 
 Use this skill whenever the user wants to draft a spoken script, prepare a recorded pitch, tutorial, presentation, or software demo, calibrate a speech to a target duration, or configure an **OpenPrompter** session (with or without the MCP server).
 

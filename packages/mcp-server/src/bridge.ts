@@ -156,7 +156,8 @@ export function isAllowedLoopbackOrigin(
 
 function resolveWebDistDirectory(explicitDir?: string): string {
   if (explicitDir) return resolve(explicitDir);
-  const envDir = process.env.OPENPROMPTER_WEB_DIST_DIR?.trim();
+  const envDir =
+    process.env.LIBRECUE_WEB_DIST_DIR?.trim() || process.env.OPENPROMPTER_WEB_DIST_DIR?.trim();
   if (envDir) return resolve(envDir);
 
   // Funciona tanto desde packages/mcp-server/dist como desde packages/mcp-server/src en tests
@@ -442,7 +443,7 @@ export class LoopbackBridgeLeader {
     if (typeof auth === "string" && auth.startsWith("Bearer ")) {
       return auth.slice("Bearer ".length).trim();
     }
-    const headerTok = req.headers["x-openprompter-token"];
+    const headerTok = req.headers["x-librecue-token"] ?? req.headers["x-openprompter-token"];
     if (typeof headerTok === "string") {
       return headerTok.trim();
     }
@@ -826,9 +827,11 @@ export class LoopbackBridgeLeader {
         return;
       }
     } catch {
-      // Fallback a standalone openprompter.html si index.html modular aún no ha sido compilado
+      // Fallback a standalone librecue.html (o openprompter.html heredado) si index.html modular aún no ha sido compilado
       if (relativeReq === "index.html") {
-        const standaloneFallback = resolve(this.webDistDir, "../standalone/openprompter.html");
+        const librecueFallback = resolve(this.webDistDir, "../standalone/librecue.html");
+        const legacyFallback = resolve(this.webDistDir, "../standalone/openprompter.html");
+        const standaloneFallback = existsSync(librecueFallback) ? librecueFallback : legacyFallback;
         if (existsSync(standaloneFallback)) {
           const bytes = await readFile(standaloneFallback);
           res.writeHead(200, {
@@ -945,7 +948,7 @@ export class LoopbackBridgeLeader {
       conn.sendText(
         JSON.stringify({
           type: "bridge_hello",
-          serverVersion: "0.2.0",
+          serverVersion: "0.2.1",
           activeProjectsCount: projects.length,
           status: this.getAggregatedRecordingStatus()
         })
@@ -1068,7 +1071,11 @@ export class BridgeCoordinator implements OpenPrompterBackend {
     this.auth = new BridgeAuthManager(this.store.dataDir);
     this.preferredPort =
       options?.port ??
-      Number(process.env.OPENPROMPTER_PORT || MCP_SECURITY_POLICY.defaultBridgePort);
+      Number(
+        process.env.LIBRECUE_PORT ||
+          process.env.OPENPROMPTER_PORT ||
+          MCP_SECURITY_POLICY.defaultBridgePort
+      );
     this.webDistDir = options?.webDistDir;
     this.allowBrowserLaunch = options?.allowBrowserLaunch ?? true;
   }

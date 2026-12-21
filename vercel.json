@@ -18,10 +18,10 @@
       ]
     },
     {
-      "source": "/openprompter.html",
+      "source": "/librecue.html",
       "headers": [
         { "key": "Content-Type", "value": "text/html; charset=utf-8" },
-        { "key": "Content-Disposition", "value": "attachment; filename=\"openprompter.html\"" }
+        { "key": "Content-Disposition", "value": "attachment; filename=\"librecue.html\"" }
       ]
     }
   ]

@@ -4,7 +4,7 @@ import { resolve } from "node:path";
 
 const rootDir = resolve(import.meta.dirname, "..");
 const webDistDir = resolve(rootDir, "apps/web/dist/web");
-const standaloneSrcPath = resolve(rootDir, "apps/web/dist/standalone/openprompter.html");
+const standaloneSrcPath = resolve(rootDir, "apps/web/dist/standalone/librecue.html");
 const landingTemplatePath = resolve(rootDir, "site/index.html");
 const ogImageSrcPath = resolve(rootDir, "docs/assets/og-image.png");
 const screenshotsSrcDir = resolve(rootDir, "docs/assets/screenshots");
@@ -15,7 +15,7 @@ function resolvePublicSiteOrigin() {
   if (explicit) return explicit.replace(/\/+$/, "");
   const vercelProd = process.env.VERCEL_PROJECT_PRODUCTION_URL?.trim();
   if (vercelProd) return `https://${vercelProd.replace(/^https?:\/\//, "").replace(/\/+$/, "")}`;
-  return "https://viniciorm.github.io/openprompter";
+  return "https://viniciorm.github.io/librecue";
 }
 
 const standaloneBytes = await readFile(standaloneSrcPath);
@@ -28,8 +28,8 @@ await mkdir(resolve(outDir, "screenshots"), { recursive: true });
 // 1. Copy compiled modular Web Teleprompter into /app/
 await cp(webDistDir, resolve(outDir, "app"), { recursive: true });
 
-// 2. Copy byte-identical standalone offline openprompter.html into /openprompter.html
-await cp(standaloneSrcPath, resolve(outDir, "openprompter.html"));
+// 2. Copy byte-identical standalone offline librecue.html into /librecue.html
+await cp(standaloneSrcPath, resolve(outDir, "librecue.html"));
 
 // 3. Copy Open Graph card (1200x630) and real UI screenshots
 await cp(ogImageSrcPath, resolve(outDir, "og-image.png"));
@@ -45,13 +45,13 @@ const renderedLanding = rawLanding
 await writeFile(resolve(outDir, "index.html"), renderedLanding, "utf8");
 await writeFile(resolve(outDir, ".nojekyll"), "", "utf8");
 
-// 5. Verify byte-for-byte SHA-256 parity of copied standalone openprompter.html
-const copiedBytes = await readFile(resolve(outDir, "openprompter.html"));
+// 5. Verify byte-for-byte SHA-256 parity of copied standalone librecue.html
+const copiedBytes = await readFile(resolve(outDir, "librecue.html"));
 const copiedSha256 = createHash("sha256").update(copiedBytes).digest("hex").toUpperCase();
 if (copiedSha256 !== standaloneSha256) {
-  throw new Error(`SHA-256 mismatch on dist/site/openprompter.html: ${copiedSha256}`);
+  throw new Error(`SHA-256 mismatch on dist/site/librecue.html: ${copiedSha256}`);
 }
 
 console.log(
-  `[build-public-site] OK -> dist/site (origin=${siteOrigin}, openprompter.html SHA-256=${copiedSha256})`
+  `[build-public-site] OK -> dist/site (origin=${siteOrigin}, librecue.html SHA-256=${copiedSha256})`
 );

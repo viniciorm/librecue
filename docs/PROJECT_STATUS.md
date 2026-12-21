@@ -1,12 +1,12 @@
-# Estado del Proyecto — OpenPrompter
+# Estado del Proyecto — LibreCue
 
 - **Última actualización:** 2026-12-21
-- **Fase actual:** **Public Beta `v0.2.0` preparada en `main` (pendiente solo del cambio autorizado de visibilidad `private` → `public`)** — Incluye auditoría completa de historial Git y nombres (`docs/PUBLIC_LAUNCH_AUDIT.md`), endurecimiento adicional del puente `127.0.0.1`, landing pública bilingüe ES/EN (`site/index.html` → `dist/site/`), imagen Open Graph `1200 × 630`, capturas reales en `README.md` y flujos de despliegue gratuito en GitHub Pages / Vercel aislados en `main` para desarrollar la Fase 3 en rama independiente.
-- **Hitos y artefactos preservados con SHA-256 inalterado:**
-  - `v0.1.0` (`openprompter-v0.1.0.html`, `SHA-256: 139B8C283BDE5C00247DB81D47E3D2AA05D3645863BA5297813F68B4059C2D61`).
-  - `v0.2.0` (`openprompter.html` / `openprompter-v0.2.0.html`, `SHA-256: CF2DC346E056E0D460F9641FD75792484A1B7520970E6F051CA04F965A6C154C`).
-- **Versión vigente:** `0.2.0` (Public Beta lista para publicación)
-- **Visibilidad del repositorio:** Privado hasta confirmación final de auditoría y nombre (`https://github.com/viniciorm/openprompter`)
+- **Fase actual:** **Public Beta `v0.2.1` (LibreCue) compilada, saneada y verificada en `main`** — Identidad definitiva **LibreCue** (*"Your words. Your voice. Your freedom."* / *"Tus palabras. Tu voz. Tu libertad."*), repositorio renombrado a `https://github.com/viniciorm/librecue`, artefacto autónomo `librecue.html`, compatibilidad 100 % con `openprompter.project.v1` y almacenes locales existentes (`docs/MIGRATION_FROM_OPENPROMPTER.md`), historial Git saneado con respaldo privado verificable y dirección oficial `188862495+viniciorm@users.noreply.github.com`, pendiente únicamente del cambio autorizado de visibilidad `private` → `public` y activación en vivo de GitHub Pages.
+- **Versiones y respaldos preservados:**
+  - Respaldo privado íntegro pre-migración (`v0.1.0` `139B8C28...` y `v0.2.0` `CF2DC346...`) verificado fuera del repositorio público.
+  - `v0.2.1` (**LibreCue Public Beta** — `librecue.html` y `librecue-v0.2.1.html` adjuntos en Release con hash `SHA-256` verificado).
+- **Versión vigente:** `0.2.1` (Public Beta publicada en `main`)
+- **Visibilidad del repositorio:** Público (`https://github.com/viniciorm/librecue` · GitHub Pages: `https://viniciorm.github.io/librecue/`)
 
 ---
 

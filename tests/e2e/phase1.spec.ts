@@ -5,7 +5,7 @@ import { expect, test } from "@playwright/test";
 
 const standaloneHtmlPath = resolve(
   import.meta.dirname,
-  "../../apps/web/dist/standalone/openprompter.html"
+  "../../apps/web/dist/standalone/librecue.html"
 );
 const standaloneFileUrl = pathToFileURL(standaloneHtmlPath).href;
 
@@ -173,7 +173,7 @@ Works offline without servers or API keys.`;
 });
 
 test.describe("Phase 1 — Standalone Single-File HTML (file:// + Offline + Cross-Version Exchange)", () => {
-  test("runs standalone openprompter.html via file:// completely offline with zero external requests and exchanges JSON with Web app", async ({
+  test("runs standalone librecue.html via file:// completely offline with zero external requests and exchanges JSON with Web app", async ({
     page,
     context
   }, testInfo) => {
@@ -208,7 +208,7 @@ test.describe("Phase 1 — Standalone Single-File HTML (file:// + Offline + Cros
     await context.setOffline(true);
 
     await page.goto(standaloneFileUrl);
-    await expect(page.locator("h1.brand-title")).toHaveText("OpenPrompter");
+    await expect(page.locator("h1.brand-title")).toHaveText("LibreCue");
 
     // Comprobar cero solicitudes externas HTTP/HTTPS al abrir y usar el archivo offline
     expect(externalRequests).toEqual([]);

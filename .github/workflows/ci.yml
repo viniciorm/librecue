@@ -50,9 +50,9 @@ jobs:
       - name: Run E2E functional, media recording, and offline file:// tests
         run: pnpm run test:e2e
 
-      - name: Upload standalone openprompter.html artifact
+      - name: Upload standalone librecue.html artifact
         uses: actions/upload-artifact@v4
         with:
-          name: openprompter-standalone-html
-          path: apps/web/dist/standalone/openprompter.html
+          name: librecue-standalone-html
+          path: apps/web/dist/standalone/librecue.html
           if-no-files-found: error

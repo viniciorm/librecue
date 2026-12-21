@@ -3,8 +3,8 @@
 ## 1. Compromisos de Privacidad (Local-First)
 
 1. **Sin captura remota ni oculta:** Ni el servidor MCP (`@openprompter/mcp-server`) ni ninguna integración externa pueden encender la cámara, activar el micrófono o iniciar una grabación por su cuenta. La captura multimedia exige siempre acción física directa (`event.isTrusted === true`) de la persona usuaria en el navegador.
-2. **Datos y grabaciones locales:** Los guiones, configuraciones y grabaciones de audio/video se procesan y almacenan localmente en el dispositivo del usuario (`IndexedDB` / `~/.openprompter/projects/*.json` / archivos locales descargados). OpenPrompter no envía grabaciones ni guiones a servidores externos, no exige cuentas ni claves API y no incorpora telemetría ni rastreadores.
-3. **Cero conexiones automáticas en el HTML autónomo (`openprompter.html`):** El archivo único descargable contiene todo el HTML, CSS y JavaScript en línea, no depende de CDNs ni fuentes externas y realiza **cero conexiones de red automáticas** cuando se abre desde `file://` o en un dominio web estático público.
+2. **Datos y grabaciones locales:** Los guiones, configuraciones y grabaciones de audio/video se procesan y almacenan localmente en el dispositivo del usuario (`IndexedDB` / `~/.librecue/` o `~/.openprompter/` / archivos locales descargados). LibreCue no envía grabaciones ni guiones a servidores externos, no exige cuentas ni claves API y no incorpora telemetría ni rastreadores.
+3. **Cero conexiones automáticas en el HTML autónomo (`librecue.html`):** El archivo único descargable contiene todo el HTML, CSS y JavaScript en línea, no depende de CDNs ni fuentes externas y realiza **cero conexiones de red automáticas** cuando se abre desde `file://` o en un dominio web estático público.
 4. **Liberación garantizada de hardware y audio sin retorno involuntario (`BUG-001`):** Todas las pistas de `MediaStream` (`audio` y `video`) se detienen explícitamente (`track.stop()`) cuando el usuario apaga los dispositivos, cambia a modo de solo lectura o cierra la página (`pagehide`). El analizador de vúmetro (`AnalyserNode`) jamás se conecta a `audioContext.destination` y la vista previa de video opera exclusivamente sobre pistas de video mudas.
 
 ---
@@ -33,7 +33,7 @@
 ## 3. Limitaciones de Almacenamiento Local y Recuperación
 
 - **Cuotas del navegador:** El almacenamiento en `IndexedDB` depende del espacio libre en disco y de la cuota asignada por cada navegador (y puede purgarse automáticamente en modo incógnito o bajo presión extrema de almacenamiento en móviles). Recomendamos descargar siempre las tomas definitivas al sistema de archivos tras finalizar cada grabación.
-- **Ejecución bajo `file://`:** Algunos navegadores (Safari, Firefox con privacidad estricta o visores `content://` en móviles) restringen `IndexedDB`, `localStorage` o `getUserMedia` en archivos locales abiertos sin servidor. En esos casos, `openprompter.html` mantiene activo el modo de lectura/edición en memoria y permite exportar el guion manualmente a un archivo local.
+- **Ejecución bajo `file://`:** Algunos navegadores (Safari, Firefox con privacidad estricta o visores `content://` en móviles) restringen `IndexedDB`, `localStorage` o `getUserMedia` en archivos locales abiertos sin servidor. En esos casos, `librecue.html` mantiene activo el modo de lectura/edición en memoria y permite exportar el guion manualmente a un archivo local.
 
 ---
 
@@ -42,4 +42,4 @@
 Si descubres una vulnerabilidad de seguridad (por ejemplo: XSS al importar guiones, evasión de origen en el puente local `127.0.0.1` o exposición involuntaria de rutas en el servidor MCP):
 
 1. **No abras un Issue público** con detalles explotables.
-2. Utiliza la función **Report a vulnerability** (GitHub Private Vulnerability Reporting / Security Advisories) en `https://github.com/viniciorm/openprompter/security/advisories` o contacta directamente al mantenedor `@viniciorm`.
+2. Utiliza la función **Report a vulnerability** (GitHub Private Vulnerability Reporting / Security Advisories) en `https://github.com/viniciorm/librecue/security/advisories` o contacta directamente al mantenedor `@viniciorm`.

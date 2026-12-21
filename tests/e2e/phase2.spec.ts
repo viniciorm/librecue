@@ -7,7 +7,7 @@ import { expect, test } from "@playwright/test";
 
 const standaloneHtmlPath = resolve(
   import.meta.dirname,
-  "../../apps/web/dist/standalone/openprompter.html"
+  "../../apps/web/dist/standalone/librecue.html"
 );
 const standaloneFileUrl = pathToFileURL(standaloneHtmlPath).href;
 const mcpServerEntryPath = resolve(import.meta.dirname, "../../packages/mcp-server/dist/index.js");
@@ -209,7 +209,7 @@ test.describe("UX-003 — Continuous Uninterrupted Reading (Titles & Stage Notes
     await expect(page.locator(".prompter-cue")).toHaveCount(0);
   });
 
-  test("standalone openprompter.html and unauthenticated Web UI never initiate automatic MCP network or WebSocket connections", async ({
+  test("standalone librecue.html and unauthenticated Web UI never initiate automatic MCP network or WebSocket connections", async ({
     page
   }) => {
     const bridgeAttempts: string[] = [];
@@ -231,7 +231,7 @@ test.describe("UX-003 — Continuous Uninterrupted Reading (Titles & Stage Notes
 
     // 2. Archivo HTML autónomo vía file://
     await page.goto(standaloneFileUrl);
-    await expect(page.locator("h1.brand-title")).toHaveText("OpenPrompter");
+    await expect(page.locator("h1.brand-title")).toHaveText("LibreCue");
     await expect(page.getByTestId("mcp-sync-badge")).toHaveCount(0);
     await page.getByTestId("tab-prompter").click();
     await expect(page.locator(".prompter-block-divider")).toHaveCount(0);

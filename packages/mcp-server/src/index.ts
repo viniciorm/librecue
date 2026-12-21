@@ -34,9 +34,17 @@ export {
 
 async function startCli(): Promise<void> {
   const cliArgs = process.argv.slice(2);
-  const host = process.env.OPENPROMPTER_BIND_HOST?.trim() || MCP_SECURITY_POLICY.defaultBindHost;
-  const port = Number(process.env.OPENPROMPTER_PORT || MCP_SECURITY_POLICY.defaultBridgePort);
-  const dataDir = process.env.OPENPROMPTER_DATA_DIR?.trim() || undefined;
+  const host =
+    process.env.LIBRECUE_BIND_HOST?.trim() ||
+    process.env.OPENPROMPTER_BIND_HOST?.trim() ||
+    MCP_SECURITY_POLICY.defaultBindHost;
+  const port = Number(
+    process.env.LIBRECUE_PORT ||
+      process.env.OPENPROMPTER_PORT ||
+      MCP_SECURITY_POLICY.defaultBridgePort
+  );
+  const dataDir =
+    process.env.LIBRECUE_DATA_DIR?.trim() || process.env.OPENPROMPTER_DATA_DIR?.trim() || undefined;
 
   if (cliArgs.includes("--revoke-sessions")) {
     const store = new CanonicalProjectStore(dataDir);
@@ -44,7 +52,7 @@ async function startCli(): Promise<void> {
     await auth.init();
     await auth.rotateMasterSecretAndRevokeAll();
     process.stderr.write(
-      "[openprompter-mcp] Rotated master secret and revoked all active browser sessions.\n"
+      "[librecue-mcp] Rotated master secret and revoked all active browser sessions.\n"
     );
     process.exit(0);
   }
@@ -67,12 +75,12 @@ async function startCli(): Promise<void> {
   await coordinator.init();
 
   process.stderr.write(
-    `[openprompter-mcp] Ready over stdio (${OPENPROMPTER_MCP_TOOLS.length} tools) · bridge=${coordinator.getBaseUrl()} (role=${coordinator.getRole()})\n`
+    `[librecue-mcp] Ready over stdio (${OPENPROMPTER_MCP_TOOLS.length} tools) · bridge=${coordinator.getBaseUrl()} (role=${coordinator.getRole()})\n`
   );
 
   const stdioHandle = serveStdio(() => createOpenPrompterMcpServer(coordinator), {
     onerror: (err) => {
-      process.stderr.write(`[openprompter-mcp] Transport error: ${err.message}\n`);
+      process.stderr.write(`[librecue-mcp] Transport error: ${err.message}\n`);
     }
   });
 
@@ -100,7 +108,7 @@ const invokedPath = process.argv[1];
 if (invokedPath && import.meta.url === pathToFileURL(invokedPath).href) {
   startCli().catch((err) => {
     process.stderr.write(
-      `[openprompter-mcp] Fatal startup error: ${err instanceof Error ? err.message : String(err)}\n`
+      `[librecue-mcp] Fatal startup error: ${err instanceof Error ? err.message : String(err)}\n`
     );
     process.exit(1);
   });

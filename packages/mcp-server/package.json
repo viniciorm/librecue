@@ -1,11 +1,12 @@
 {
   "name": "@openprompter/mcp-server",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "private": true,
-  "description": "Model Context Protocol (MCP) server and local loopback state bridge for OpenPrompter.",
+  "description": "Model Context Protocol (MCP) server and local loopback state bridge for LibreCue (compatible with OpenPrompter stores).",
   "license": "MIT",
   "type": "module",
   "bin": {
+    "librecue-mcp": "./dist/index.js",
     "openprompter-mcp": "./dist/index.js"
   },
   "scripts": {

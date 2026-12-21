@@ -6,13 +6,19 @@ Todos los cambios relevantes de este proyecto se documentan en este archivo sigu
 
 *(Sin cambios pendientes — Fase 3 en diseño técnico, pendiente de autorización de inicio).*
 
-## [0.2.0] - 2026-12-21 (Public Beta Launch Prep)
+## [0.2.1] - 2026-12-21 (LibreCue Public Beta Release)
+
+### Changed (Identidad Definitiva — LibreCue)
+- **Adopción de `LibreCue` como nombre definitivo y repositorio `viniciorm/librecue` (`ADR-018`):**
+  - Actualización completa de interfaz bilingüe, landing pública (`site/index.html`), metadatos Open Graph (`1200 × 630`), capturas reales, documentación y artefacto HTML autónomo offline **`librecue.html`** con el lema oficial *"Your words. Your voice. Your freedom."* / *"Tus palabras. Tu voz. Tu libertad."*.
+  - **Retrocompatibilidad del 100 % sin pérdida de datos (`docs/MIGRATION_FROM_OPENPROMPTER.md`):** Conservación de compatibilidad bidireccional con proyectos `openprompter.project.v1` (aceptando también `librecue.project.v1`), preservación intacta de `IndexedDB` / `localStorage` en el navegador, detección automática de almacenes MCP existentes en `~/.openprompter/` (junto a `~/.librecue/` y variables `LIBRECUE_*` / `OPENPROMPTER_*`), nueva Agent Skill primaria `skills/librecue/SKILL.md` manteniendo el alias `skills/openprompter/SKILL.md` y suite E2E de verificación de Public Beta en sesión sin autenticar (`tests/e2e/public-beta.spec.ts`).
 
 ### Security & Public Beta Distribution
-- **Preparación de Public Beta `v0.2.0` sin alterar el artefacto autónomo certificado (`openprompter.html`, `SHA-256: CF2DC346E056E0D460F9641FD75792484A1B7520970E6F051CA04F965A6C154C`):**
-  - **Landing pública bilingüe (ES/EN) y empaquetador estático (`site/index.html`, `scripts/build-public-site.mjs`):** Sitio público autocontenido sin CDNs en `dist/site/` integrando descripción, acceso directo al teleprompter web (`/app/`), descarga directa de `openprompter.html` con hash verificado, imagen Open Graph (`1200 × 630`, `docs/assets/og-image.png`), capturas reales de la interfaz (`docs/assets/screenshots/`), guía MCP + Agent Skill y matriz transparente de plataformas verificadas y limitaciones Beta.
-  - **Despliegue gratuito bloqueado a `main` estable (`.github/workflows/deploy-pages.yml`, `vercel.json`):** Configuración lista para GitHub Pages y Vercel Free Tier desplegando únicamente desde `main` para mantener estable la Public Beta mientras la Fase 3 avanza en rama independiente.
-  - **Endurecimiento adicional pre-publicación del puente local `127.0.0.1` (`packages/mcp-server/src/bridge.ts`, `docs/PUBLIC_LAUNCH_AUDIT.md`):** Rechazo explícito de `Sec-Fetch-Site: cross-site` en HTTP y WebSocket, exigencia de `Content-Type: application/json` en mutaciones `POST`/`PUT`, cabeceras `Cross-Origin-Resource-Policy: same-origin` y `Cross-Origin-Opener-Policy: same-origin`, límite anti-fuerza bruta (`429`) en `POST /api/session/exchange`, rechazo de secuencias de *path traversal* codificadas (`%2e%2e`, `%5c`) y bytes nulos (`%00`), y sanitización de rutas de ejemplo en `integrations/README.md`.
+- **Endurecimiento adicional pre-publicación del puente local `127.0.0.1` y flujos de despliegue gratuito (`packages/mcp-server/src/bridge.ts`, `.github/workflows/deploy-pages.yml`, `vercel.json`):**
+  - Rechazo explícito de `Sec-Fetch-Site: cross-site` en HTTP y WebSocket, exigencia de `Content-Type: application/json` en mutaciones `POST`/`PUT`, cabeceras `Cross-Origin-Resource-Policy: same-origin` y `Cross-Origin-Opener-Policy: same-origin`, límite anti-fuerza bruta (`429`) en `POST /api/session/exchange` y rechazo de secuencias de *path traversal* codificadas (`%2e%2e`, `%5c`) y bytes nulos (`%00`).
+  - Saneamiento verificable del historial Git previo a apertura pública (respaldo privado completo con `git bundle` y mirror local, eliminación de rutas locales de ejemplos históricos y autoría unificada bajo la dirección oficial `users.noreply.github.com`).
+
+## [0.2.0] - 2026-12-21
 
 ### Fixed (Fase 2)
 - **BUG-002 — Persistencia de sesiones revocables, reconexión automática tras reinicio del servidor MCP y sincronización offline (`packages/mcp-server`, `apps/web`):**

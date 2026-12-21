@@ -1,4 +1,5 @@
 import { randomBytes } from "node:crypto";
+import { existsSync } from "node:fs";
 import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join, resolve, sep } from "node:path";
@@ -94,11 +95,20 @@ export function summarizeProject(project: Project): ProjectSummaryItem {
 }
 
 export function resolveDefaultDataDir(): string {
-  const envDir = process.env.OPENPROMPTER_DATA_DIR?.trim();
+  const envDir = process.env.LIBRECUE_DATA_DIR?.trim() || process.env.OPENPROMPTER_DATA_DIR?.trim();
   if (envDir) {
     return resolve(envDir);
   }
-  return resolve(homedir(), ".openprompter");
+  const librecueDir = resolve(homedir(), ".librecue");
+  if (existsSync(librecueDir)) {
+    return librecueDir;
+  }
+  // Preservar automáticamente proyectos, sesiones y bridge.secret existentes de OpenPrompter
+  const legacyOpenPrompterDir = resolve(homedir(), ".openprompter");
+  if (existsSync(legacyOpenPrompterDir)) {
+    return legacyOpenPrompterDir;
+  }
+  return librecueDir;
 }
 
 /**

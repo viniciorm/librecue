@@ -1,13 +1,13 @@
 {
-  "name": "openprompter-monorepo",
-  "version": "0.2.0",
+  "name": "librecue-monorepo",
+  "version": "0.2.1",
   "private": true,
   "type": "module",
-  "description": "Local-first, open-source teleprompter with audio/video recording, standalone single-file HTML distribution, and Model Context Protocol (MCP) integration.",
+  "description": "LibreCue — Your words. Your voice. Your freedom. Local-first, open-source teleprompter with audio/video recording, standalone single-file HTML (librecue.html), and Model Context Protocol (MCP) integration.",
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "https://github.com/viniciorm/openprompter.git"
+    "url": "https://github.com/viniciorm/librecue.git"
   },
   "engines": {
     "node": ">=22.12.0",

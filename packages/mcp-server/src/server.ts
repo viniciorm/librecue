@@ -156,15 +156,15 @@ async function assertSafeForMcpProjectMutation(
 export function createOpenPrompterMcpServer(backend: OpenPrompterBackend): McpServer {
   const server = new McpServer(
     {
-      name: "openprompter",
-      version: "0.2.0"
+      name: "librecue",
+      version: "0.2.1"
     },
     {
       capabilities: {
         tools: {}
       },
       instructions:
-        "OpenPrompter local-first teleprompter & recording studio MCP server. Use these tools to create projects, author natural spoken block scripts, estimate spoken durations (excluding titles and stage notes), configure adaptive reading layouts (Auto, Standard, Notebook, Mobile, Desktop, Physical teleprompter), and pre-configure recording settings. Camera, microphone, and recording start ALWAYS require a direct physical click by the human user in the browser UI."
+        "LibreCue (formerly OpenPrompter) local-first teleprompter & recording studio MCP server. Use these tools to create projects (`openprompter.project.v1` compatible), author natural spoken block scripts, estimate spoken durations (excluding titles and stage notes), configure adaptive reading layouts (Auto, Standard, Notebook, Mobile, Desktop, Physical teleprompter), and pre-configure recording settings. Camera, microphone, and recording start ALWAYS require a direct physical click by the human user in the browser UI."
     }
   );
 
