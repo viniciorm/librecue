@@ -39,12 +39,12 @@ This skill guides AI assistants in authoring natural spoken scripts and preparin
 1. Check existing projects via `list_projects` or create a clean project via `create_project`.
 2. Structure blocks using `create_script`, `add_script_block`, or `reorder_script_blocks`.
 3. Validate pacing with `estimate_duration` before finalizing text length.
-4. Pre-configure aspect ratio (`16:9`, `9:16`, `1:1`), resolution (`1080`, `1440`, `2160`), and FPS (`24`, `30`, `60`) with `configure_recording`.
+4. Pre-configure reading layout (`auto`, `standard`, `notebook`, `mobile`, `desktop`, `hardware`), capture mode (`video`, `audio`, `silent`), aspect ratio (`16:9`, `9:16`, `1:1`), resolution (`1080`, `1440`, `2160`), FPS (`24`, `30`, `60`), scroll speed, font size, column width, and reading guide height with `configure_recording`.
 5. Call `open_teleprompter` when the user is ready to rehearse or record.
 6. **Respect hardware privacy:** Never instruct or attempt workarounds to bypass user-initiated camera/microphone activation in the browser UI.
 
 ### Mode B — Without MCP Server (Standalone HTML / Web Users)
 1. Output either:
-   - Clean paragraph-separated Markdown/plain text ready to paste into `openprompter.html`, or
-   - A schema-valid `.openprompter.json` file matching `ProjectSchema` (`schemaVersion: 1`) so the user can import it directly offline.
+   - Structured Markdown with YAML frontmatter (`title`, `locale`, `wpm`, `layout`, `mode`, `aspect`, `quality`, `fps`, `speed`, `font_size`, `width`, `guide`, `align`, `vertical_offset`, `preview_pos`, `show_preview`), `## Block Name` headings, and `> Stage cue` notes ready to paste directly into **OpenPrompter → Projects → Paste script / AI** (see `docs/EXCHANGE_FORMAT.md`), or
+   - A schema-valid `.openprompter.json` file matching `openprompter.project.v1` (`schemaVersion: 1`) so the user can import it directly offline into `openprompter.html` or the Web app.
 2. Explicitly display the estimated duration (`MM:SS` at target WPM) and recommended aspect ratio / font size / scroll speed.

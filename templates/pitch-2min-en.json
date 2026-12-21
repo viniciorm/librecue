@@ -1,0 +1,77 @@
+{
+  "schemaVersion": 1,
+  "id": "tpl-pitch-2min-en",
+  "name": "Template · 2-Minute Product Pitch",
+  "description": "Generic 4-scene structure for open-source launches, product demos, or community talks.",
+  "createdAt": "2026-12-21T00:00:00.000Z",
+  "updatedAt": "2026-12-21T00:00:00.000Z",
+  "script": {
+    "id": "scr-pitch-2min-en",
+    "title": "Four-Scene Product Pitch",
+    "locale": "en",
+    "targetWordsPerMinute": 135,
+    "updatedAt": "2026-12-21T00:00:00.000Z",
+    "blocks": [
+      {
+        "id": "blk-01-hook",
+        "title": "1. Hook & Problem",
+        "notes": "Look directly at the camera lens, conversational pace.",
+        "suggestedMode": "video",
+        "paragraphs": [
+          "Hi, I'm [your name], and today I want to share how we solve an everyday communication problem.",
+          "Recording a concise talk shouldn't require cloud accounts, complex editing software, or looking away from the camera."
+        ]
+      },
+      {
+        "id": "blk-02-story",
+        "title": "2. Real-World Case",
+        "suggestedMode": "audio",
+        "paragraphs": [
+          "Think of an educator, developer, or organizer preparing a clear update on a tight schedule.",
+          "They simply want natural pacing near the lens and complete local ownership of their files."
+        ]
+      },
+      {
+        "id": "blk-03-demo",
+        "title": "3. Solution Walkthrough",
+        "suggestedMode": "audio",
+        "paragraphs": [
+          "That is why we built [your project name]: a direct, accessible, privacy-first workflow.",
+          "In three steps you organize your scenes, check real reading time, and record cleanly offline."
+        ]
+      },
+      {
+        "id": "blk-04-close",
+        "title": "4. Impact & Closing",
+        "suggestedMode": "video",
+        "paragraphs": [
+          "Because the architecture is open, any community can adapt and extend it without vendor lock-in.",
+          "Try it today and share what you build. Thank you."
+        ]
+      }
+    ]
+  },
+  "teleprompter": {
+    "scrollSpeedPxPerSec": 28,
+    "fontSizePx": 34,
+    "lineHeight": 1.65,
+    "readingWidthPercent": 78,
+    "mirrorHorizontal": false,
+    "mirrorVertical": false,
+    "showReadingGuide": true,
+    "continuousBlocks": true
+  },
+  "recordingConfig": {
+    "mode": "video",
+    "aspect": "16:9",
+    "customRatioWidth": 16,
+    "customRatioHeight": 9,
+    "quality": 1080,
+    "fps": 30,
+    "mirrorPreview": true,
+    "autoScrollOnRecord": true,
+    "countdownSeconds": 3,
+    "scrollSpeedPxPerSec": 28,
+    "fontSizePx": 34
+  }
+}

@@ -68,10 +68,28 @@ Todas las entradas y salidas se validan mediante esquemas `zod` compartidos desd
 | `add_script_block` | `projectId`, `title`, `paragraphs`, `index?`, `notes?`, `suggestedMode?` | `ScriptBlock` insertado + orden resultante | Inserta bloque en la posición indicada y sincroniza UI. |
 | `reorder_script_blocks` | `projectId`, `blockIds` (permutación exacta) | Nuevo orden de bloques | Reordena bloques validando integridad de IDs. |
 | `estimate_duration` | `projectId` o `text`/`blocks`, `wordsPerMinute?` | `DurationEstimate` (`wordCount`, `estimatedSeconds`, `formattedTime` por bloque y total) | Solo lectura / cálculo puro. |
-| `configure_recording` | `projectId`, `RecordingConfig` parcial (`mode`, `aspect`, `quality`, `fps`, `fontSizePx`, `scrollSpeedPxPerSec`, etc.) | `RecordingConfig` resultante + dimensiones pares calculadas | Actualiza configuración sugerida en proyecto y UI (bloqueado si `state === "recording"`). |
-| `get_recording_config` | `projectId` | `RecordingConfig` actual + dimensiones calculadas | Solo lectura. |
-| `open_teleprompter` | `projectId`, `blockId?`, `fullscreenHint?` | URL local abierta y estado de conexión del navegador | Abre o enfoca la vista del proyecto en el navegador local (`http://127.0.0.1:<port>`). **No activa cámara ni inicia grabación.** |
+| `configure_recording` | `projectId`, `RecordingConfig` parcial (`mode`, `aspect`, `quality`, `fps`, `countdownSeconds`, `mirrorPreview`, `autoScrollOnRecord`) y `TeleprompterPreferences` parcial (`layoutMode`, `scrollSpeedPxPerSec`, `fontSizePx`, `readingWidthPercent`, `guideTopPercent`, `horizontalAlign`, `verticalOffsetPx`, `previewPosition`, `showPreview`, `compactReadingMode`, `mirrorHorizontal`, `mirrorVertical`) | Configuración resultante + dimensiones pares calculadas | Actualiza configuración de lectura y captura sugerida en proyecto y UI (**nunca activa cámara/micrófono**; cambios de captura bloqueados si `state === "recording"`, mientras que los ajustes de lectura pueden aplicarse en vivo). |
+| `get_recording_config` | `projectId` | `RecordingConfig` + `TeleprompterPreferences` actual + dimensiones calculadas | Solo lectura. |
+| `open_teleprompter` | `projectId`, `blockId?`, `layoutMode?`, `readOnlyMode?`, `fullscreenHint?` | URL local abierta y estado de conexión del navegador | Abre o enfoca la vista del proyecto en el navegador local (`http://127.0.0.1:<port>`). **No activa cámara ni inicia grabación.** |
 | `get_recording_status` | `projectId?` | `RecordingStatus` (`state`, `elapsedSeconds`, `bridgeConnected`, `diagnostics` real vs solicitado) | Solo lectura. |
+
+### Parámetros de Sesión Preparados en `@openprompter/core` (`UX-002`)
+
+Desde Fase 1 (`UX-002`), `ProjectSchema` (`TeleprompterPreferencesSchema` + `RecordingConfigSchema`) y los importadores JSON/Markdown ya exponen y validan todos los parámetros requeridos para que un asistente configure en una sola instrucción tanto el guion como el entorno de lectura y captura (p. ej. *"Prepara un guion de dos minutos y configura OpenPrompter para grabar desde un celular, en formato vertical, a 1080p y 30 FPS"*):
+
+| Dominio | Parámetro en `@openprompter/core` | Clave Frontmatter IA | Valores permitidos |
+| :--- | :--- | :--- | :--- |
+| **Distribución** | `teleprompter.layoutMode` | `layout` | `"auto"` \| `"standard"` \| `"notebook"` \| `"mobile"` \| `"desktop"` \| `"hardware"` |
+| **Captura** | `recordingConfig.mode` | `mode` | `"video"` \| `"audio"` \| `"silent"` *(o pestaña Solo Teleprompter sin hardware)* |
+| **Formato** | `recordingConfig.aspect` | `aspect` | `"16:9"` \| `"9:16"` \| `"4:3"` \| `"3:4"` \| `"1:1"` \| `"21:9"` \| `"custom"` |
+| **Resolución** | `recordingConfig.quality` | `quality` | `480` \| `720` \| `1080` \| `1440` \| `2160` |
+| **Cuadros/s** | `recordingConfig.fps` | `fps` | `24` \| `30` \| `60` |
+| **Velocidad** | `teleprompter.scrollSpeedPxPerSec` | `speed` | `4..160` (px/s) |
+| **Tamaño texto** | `teleprompter.fontSizePx` | `font_size` | `18..84` (px) |
+| **Ancho columna** | `teleprompter.readingWidthPercent` | `width` | `28..100` (%) |
+| **Altura guía** | `teleprompter.guideTopPercent` | `guide` | `0..70` (% desde el borde superior útil) |
+| **Posición H/V** | `horizontalAlign`, `horizontalOffsetPercent`, `verticalOffsetPx` | `align`, `vertical_offset` | `"left"` \| `"center"` \| `"right"`, `-35..35` %, `0..240` px |
+| **Vista previa** | `showPreview`, `previewPosition` | `show_preview`, `preview_pos` | `boolean`, `"top-left"` \| `"top-right"` \| `"bottom-left"` \| `"bottom-right"` |
 
 ---
 

@@ -83,3 +83,58 @@
 - **Fecha:** 2026-12-21
 - **Estado:** Aceptada
 - **Decisión:** Estructurar `skills/openprompter/SKILL.md` siguiendo el estándar abierto `agentskills.io` (frontmatter YAML con `name`, `description`, `license`, `compatibility`, `metadata`), compatible de forma nativa con Google Antigravity, Claude Code, OpenAI Codex y asistentes compatibles, funcionando tanto con el servidor MCP como sin él (generación de guiones JSON/Markdown listos para importar en `openprompter.html`).
+
+---
+
+## ADR-009: Implementación de Fase 1 en TypeScript modular puro sin framework y verificación real de contenedores recuperados
+
+- **Fecha:** 2026-12-21
+- **Estado:** Aceptada e implementada en `feat/phase-1-teleprompter`
+- **Contexto:** Tras aprobar Fase 0, se priorizó TypeScript modular sin framework (reservando Preact solo si resultaba indispensable) y se exigió no asumir que un clic en Descargar equivale a archivo guardado ni prometer recuperación de grabaciones sin comprobar que el contenedor multimedia es reproducible.
+- **Decisiones técnicas aplicadas:**
+  1. **Cero framework de UI:** Se implementó un helper DOM seguro contra XSS (`apps/web/src/dom.ts` basado exclusivamente en `createElement` y `textContent`) y actualización directa de nodos reactivos para cronómetro, vúmetro de micrófono y sliders tipográficos. Esto evitó conflictos entre Virtual DOM y `scrollTop` de alta frecuencia / `HTMLCanvasElement.captureStream()`, manteniendo `openprompter.html` en ~195 KB (~56 KB gzip, incluyendo `zod` completo embebido para validación offline).
+  2. **Confirmación explícita de guardado de toma:** Dado que `<a download>` no notifica si el usuario canceló el diálogo del sistema operativo, el estado distingue `downloadTriggered` de `confirmedSaved`. Mientras `confirmedSaved === false`, se mantiene el aviso de toma pendiente, se solicita confirmación antes de sobrescribir con una nueva toma y se activa `beforeunload`.
+  3. **Puerta de verificación de reproducibilidad (`verifyMediaBlobPlayable`):** Al reconstruir fragmentos de una grabación interrumpida desde `IndexedDB`, se carga el `Blob` en un elemento multimedia aislado verificando `loadedmetadata`, ausencia de `MediaError` y dimensiones válidas antes de presentarlo como grabación reproducible; si el contenedor quedó truncado/ilegible, se informa con honestidad ofreciendo descarga binaria para reparación externa o descarte explícito.
+  4. **Nombre provisional:** Se conserva `OpenPrompter` durante Fase 1–3 y se registra `LibreCue` como candidato preferente para la evaluación previa al lanzamiento público en Fase 4.
+
+---
+
+## ADR-010: Aislamiento estricto entre Captura, Vista Previa, Análisis de Señal y Reproducción (Corrección BUG-001)
+
+- **Fecha:** 2026-12-21
+- **Estado:** Aceptada e implementada en `feat/phase-1-teleprompter`
+- **Contexto:** En pruebas manuales de aceptación de Fase 1 se detectó `BUG-001`: al activar dispositivos en modo con micrófono, la voz del usuario se reproducía en tiempo real por los parlantes del computador.
+- **Causa raíz identificada:**
+  1. En el estándar WHATWG HTML, asignar el atributo `setAttribute("muted", "")` sobre un `<video>` creado dinámicamente establece `defaultMuted = true`, pero no garantiza `videoElement.muted = true` en tiempo de ejecución.
+  2. `RecorderEngine.activateDevices()` asignaba el `MediaStream` completo (`video` + `audio`) a `this.sourceVideo.srcObject` para extraer cuadros hacia el `<canvas>` de vista previa, provocando que `sourceVideo.play()` enviara la pista del micrófono a la salida de audio del sistema.
+- **Decisión arquitectónica:**
+  1. ** Separación física de `MediaStream` por propósito:**
+     - *Vista previa de video (`sourceVideo`):* Recibe únicamente `new MediaStream(stream.getVideoTracks())` (cero pistas de audio) y fuerza `defaultMuted = true`, `muted = true` y `volume = 0`.
+     - *Análisis de nivel / vúmetro (`AudioContext`):* Recibe `new MediaStream(stream.getAudioTracks())` conectado únicamente `MediaStreamAudioSourceNode → AnalyserNode` (extremo muerto, prohibida cualquier conexión a `audioContext.destination` por defecto).
+     - *Grabación (`MediaRecorder`):* Recibe las pistas crudas intactas (`outputStream`), preservando el 100 % de la calidad del audio grabado.
+     - *Reproducción (`Revisar toma`):* Se habilita únicamente sobre el `Blob` finalizado tras liberar por completo los dispositivos de captura (`track.stop()`) y desconectar/cerrar el `AudioContext` (`disconnect()` + `close()`), evitando también bloqueos de perfil Bluetooth (HFP vs A2DP).
+  2. **Monitoreo futuro:** En caso de añadir monitoreo por auriculares en una fase futura, deberá implementarse mediante un nodo `GainNode` explícito desconectado por defecto (`opt-in` del usuario).
+
+---
+
+## ADR-011: Distribución de grabación con lectura pegada al borde superior y controles inferiores superpuestos sin saltos (UX-001)
+
+- **Fecha:** 2026-12-21
+- **Estado:** Aceptada e implementada en `feat/phase-1-teleprompter`
+- **Contexto:** Durante pruebas reales de grabación (`UX-001`), la barra intermedia de ajustes tipográficos y el espaciado superior desplazaban el texto hacia la mitad de la pantalla, alejando la mirada de la cámara física.
+- **Decisión:**
+  1. Mantener en la franja superior exclusivamente la vista previa en la esquina superior izquierda (`132 × 76 px`), `REC`, cronómetro, vúmetro, pausa de lectura y detención.
+  2. Trasladar los ajustes de lectura durante la grabación a un contenedor inferior plegable con posicionamiento absoluto (`recording-bottom-dock`) manipulado directamente en el DOM (`hidden` + `applyLiveTeleprompterPrefs` sin invocar `render()`), garantizando `0 px` de salto en `scrollTop` y cero interrupción en `MediaRecorder` (sin modificar `recorder-engine.ts`).
+  3. Incorporar ajuste vertical persistente de la guía (`guideTopPercent`) y modo de columna compacta (`compactReadingMode`) en `TeleprompterPreferencesSchema`.
+
+---
+
+## ADR-012: Sistema de Modos de Lectura Adaptativos, Perfiles de Dos Niveles y Teleprompter al Ras de la Cámara (UX-002)
+
+- **Fecha:** 2026-12-21
+- **Estado:** Aceptada e implementada en `feat/phase-1-teleprompter`
+- **Contexto:** Aunque `UX-001` eliminó la barra intermedia de ajustes, la tira superior de estado (`.hud-top-strip`, ~94 px) y los divisores/notas sobre el primer párrafo seguían dejando la primera línea hablada a ~140–170 px del borde superior del viewport, haciendo perceptible en notebooks que el usuario miraba ligeramente hacia abajo. Simultáneamente, se requería soportar teléfonos móviles (vertical/horizontal con áreas seguras), monitores de escritorio con webcams descentradas y equipos de teleprompter físico con cristal reflectante desde una única base de código y sin tocar el motor de captura (`recorder-engine.ts`).
+- **Decisión:**
+  1. **Seis modos de distribución ortogonales a la captura (`LayoutMode`):** `auto` (heurística no invasiva basada solo en dimensiones del viewport y `(pointer: coarse)`, sin fingerprinting ni suposiciones sobre la lente física), `standard` (conserva `UX-001`), `notebook` (lienzo fijo desde `y = 0`, omisión de divisor superior sobre el primer bloque hablado, primera línea a `10 px < 20 px` del borde superior, columna estrecha centrada y controles/vista previa `132×76` flotantes en corredores laterales simétricos `>= 188 px` con `0 px` de superposición), `mobile` (barra táctil inferior `>= 44 px` en vertical y riel lateral en horizontal respetando `env(safe-area-inset-*)`, independiente del aspecto de grabación), `desktop` (alineación horizontal/vertical y esquina de vista previa configurables) y `hardware` (fondo `#000000`, espejo H/V y ocultación total de controles).
+  2. **Arquitectura de perfiles Dispositivo vs. Proyecto:** `AppPreferences.deviceProfiles` guarda las personalizaciones locales de cada modo en el dispositivo (con restauración a valores predeterminados en un clic), mientras `Project.teleprompter` conserva las preferencias del proyecto y `openprompter.project.v1` / Markdown frontmatter transportan parámetros listos para Agent Skills y la futura Fase 2 MCP sin activar nunca hardware automáticamente.
+  3. **Continuidad lógica del guion (`LogicalReadingBookmark`) y Pantalla completa sobre `documentElement`:** Anclaje por `[data-para-key]` + proporción interna del párrafo al cambiar de modo o rotar pantalla en vivo sin interrumpir `MediaRecorder`, e invocación de `document.documentElement.requestFullscreen()` para que iniciar o detener grabaciones nunca cierre el modo pantalla completa.

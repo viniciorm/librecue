@@ -5,65 +5,61 @@
 | Fase | Nombre | Estado | Objetivo principal |
 | :---: | :--- | :--- | :--- |
 | **Fase 0** | Diagnóstico y fundaciones | **Completada** | Auditoría del HTML base, investigación de nombre, arquitectura unificada, CI y repositorio privado. |
-| **Fase 1** | Teleprompter genérico + `openprompter.html` | Pendiente de autorización | Migración funcional limpia, bloques dinámicos, persistencia resiliente, UI móvil/accesible y HTML autónomo completo. |
-| **Fase 2** | Integración MCP real + Agent Skill | Planificada | Servidor MCP oficial (`stdio` + puente `127.0.0.1`) sincronizado con el estado real del navegador y pruebas en clientes reales. |
-| **Fase 3** | Funcionalidades avanzadas | En evaluación futura | Subtítulos SRT/VTT, grabación de pantalla, PiP, control remoto móvil, biblioteca multi-toma (no implementar aún). |
-| **Fase 4** | Lanzamiento público v1.0 | Planificada | Despliegue web público, paquete npm MCP, documentación bilingüe completa, video demo y apertura del repositorio. |
+| **Fase 1** | Teleprompter genérico + `openprompter.html` | **Completada (en revisión PR)** | Proyectos y bloques dinámicos, motor de teleprompter y grabación transparente, recuperación resiliente, ES/EN y HTML autónomo funcional. |
+| **Fase 2** | Integración MCP real + Agent Skill | Pendiente de autorización | Servidor MCP oficial (`stdio` + puente `127.0.0.1`) sincronizado con el estado real del navegador y pruebas en clientes reales. |
+| **Fase 3** | Funcionalidades avanzadas | Postergada | Biblioteca histórica de grabaciones, subtítulos SRT/VTT, grabación de pantalla, PiP, control remoto móvil. |
+| **Fase 4** | Lanzamiento público v1.0 | Planificada | Decisión final de marca (`OpenPrompter` vs `LibreCue`), despliegue web público, paquete npm MCP y apertura del repositorio. |
 
 ---
 
-## Backlog Detallado y Priorizado
+## Estado Detallado del Backlog
 
 ### Fase 0 — Diagnóstico y fundaciones *(Completada)*
 - [x] Auditar íntegramente `CulturaGO-Teleprompter-D1.html` y conservarlo fuera de Git (`.gitignore`).
-- [x] Investigar disponibilidad y colisiones de nombre en GitHub, npm, dominios DNS y tiendas de apps.
+- [x] Investigar disponibilidad y colisiones de nombre (`LibreCue` preseleccionado como candidato alternativo).
 - [x] Definir arquitectura TypeScript monorepo con compilación dual (`dist/web` + `openprompter.html`).
-- [x] Establecer contratos base en `@openprompter/core` con pruebas unitarias (`vitest`).
-- [x] Configurar linting/formato (`Biome`), chequeo estático (`tsc`) y verificación offline (`verify-singlefile.mjs`).
-- [x] Configurar GitHub Actions CI y repositorio privado provisional en `viniciorm/openprompter`.
+- [x] Configurar linting (`Biome`), chequeo estático (`tsc`), tests (`Vitest`) y GitHub Actions CI.
 
 ---
 
-### Fase 1 — Teleprompter genérico y HTML autónomo *(Próxima fase)*
+### Fase 1 — Teleprompter genérico y HTML autónomo *(Completada en `feat/phase-1-teleprompter`)*
 
-#### Prioridad P0 (Núcleo funcional obligatorio)
-- [ ] **P0.1 — Motor de proyectos y bloques dinámicos:** Crear múltiples proyectos independientes; crear, editar, eliminar, duplicar y reordenar bloques de guion sin acoplamiento a índices fijos ni reinicio forzado de cámara.
-- [ ] **P0.2 — Motor de desplazamiento optimizado:** Migrar scroll por delta de tiempo activando `requestAnimationFrame` solo mientras se desplaza, sincronizando scroll manual/táctil en vivo e incorporando guía visual de lectura cercana al borde superior (cámara).
-- [ ] **P0.3 — Motor de grabación fiel y diagnóstico real vs. solicitado:** Conservar modos `video`, `audio` y `silent`, todos los formatos (`16:9`, `9:16`, `4:3`, `3:4`, `1:1`, `21:9`, `custom`), resoluciones (`480p`–`2160p`), FPS (`24`, `30`, `60`), recorte central sin deformación, vista espejo CSS, cuenta regresiva y temporizador; mostrar `requested` vs `actualSensor` (`videoTrack.getSettings()`).
-- [ ] **P0.4 — Persistencia local y protección contra pérdida de tomas:** Adaptador en cascada (`IndexedDB` → `localStorage` → Memoria) para autoguardado de proyectos/preferencias, más volcado incremental de fragmentos de grabación en `IndexedDB` y retención opcional de cámara activa entre tomas.
-- [ ] **P0.5 — Entrega completa de `openprompter.html` y botón de descarga offline:** Incluir acción visible en la web para descargar `openprompter.html`, detección de contexto `file://` / `content://` y guía clara de alternativas si el navegador restringe `getUserMedia`.
+#### Prioridad P0
+- [x] **P0.1 — Gestión de proyectos independientes y bloques dinámicos:** Creación desde proyecto vacío o plantillas genéricas (ES/EN), nombres personalizados por bloque, edición, duplicación, eliminación y reordenamiento sin apagar dispositivos.
+- [x] **P0.2 — Motor de desplazamiento optimizado y cercano a la cámara:** `requestAnimationFrame` activo únicamente al desplazar, ajuste manual de posición sin saltos, interlineado y ancho de columna configurables, espejo H/V del texto independiente de la cámara y guía visual en la zona superior cercana a la lente.
+- [x] **P0.3 — Motor de grabación completo y diagnóstico honesto:** Modos `video`, `audio` y `silent`, relaciones predefinidas y personalizadas con recorte central sin deformación, vista espejo CSS, cuenta regresiva cancelable, temporizador y tabla `Solicitado` vs. `Sensor físico real` vs. `Salida efectiva` con advertencia explícita de reescalado.
+- [x] **P0.4 — Persistencia local, protección de tomas y recuperación verificada:** Cascada `IndexedDB` → `localStorage` → `Memoria`, manejo de errores de cuota, volcado incremental de fragmentos de grabación a `IndexedDB`, verificación real de reproducibilidad (`verifyMediaBlobPlayable`) tras interrupciones y confirmación explícita de guardado antes de descartar o sobrescribir tomas.
+- [x] **P0.5 — Entregable `openprompter.html` autónomo 100 % funcional:** Compilado desde la misma base de código, descarga directa desde la aplicación web (e incluso re-exportación limpia sin datos privados desde `file://`), cero CDNs y cero solicitudes externas.
 
-#### Prioridad P1 (Experiencia de usuario, dispositivos y portabilidad)
-- [ ] **P1.1 — Selección de cámara y micrófono:** Selector reactivo mediante `enumerateDevices()` y escucha de `devicechange`.
-- [ ] **P1.2 — Modos de interfaz diferenciados:** Separación clara entre *Preparación de guion*, *Configuración*, *Modo Solo Teleprompter*, *Grabación activa* y *Revisión de toma*, más soporte de **Pantalla completa** y **Screen Wake Lock API** en móviles.
-- [ ] **P1.3 — Importación y exportación segura:** Exportar/importar proyectos `.openprompter.json` (validados con Zod) y guiones en Markdown / texto plano, más estimación en vivo del tiempo de lectura por bloque y total.
-- [ ] **P1.4 — Accesibilidad, teclado e internacionalización (ES / EN):** Atajos de teclado (`Espacio`, flechas de velocidad, `R`, `F`, `Esc`), etiquetas ARIA/labels completas, alto contraste y selector instantáneo Español / Inglés.
-- [ ] **P1.5 — Pruebas de regresión y E2E offline:** Suite Playwright que abra `file:///.../openprompter.html` con red deshabilitada (`offline: true`) validando cero peticiones externas y flujo completo de guiones y teleprompter.
-
----
-
-### Fase 2 — Integración MCP y Agent Skills
-
-- [ ] **P2.1 — Almacén local canónico y Puente Loopback (`127.0.0.1`):** Persistencia atómica en `~/.openprompter/`, servidor local del mismo origen para la UI web, elección Líder/Proxy multi-cliente y defensa anti-DNS rebinding (`Host`, `Origin`, token efímero).
-- [ ] **P2.2 — Implementación de las 13 herramientas MCP con `@modelcontextprotocol/server` v2:** `create_project`, `list_projects`, `get_project`, `create_script`, `get_script`, `update_script`, `add_script_block`, `reorder_script_blocks`, `estimate_duration`, `configure_recording`, `get_recording_config`, `open_teleprompter`, `get_recording_status`.
-- [ ] **P2.3 — Transporte `stdio` predeterminado y evaluación controlada de Streamable HTTP local.**
-- [ ] **P2.4 — Verificación real con clientes MCP:** Ejecutar y documentar pruebas verificadas en Google Antigravity, Claude Code, Claude Desktop, OpenAI Codex, Cursor y VS Code, actualizando la matriz de `integrations/README.md`.
-- [ ] **P2.5 — Ampliación de `skills/openprompter/SKILL.md`:** Guías detalladas por tipo de público, plantillas de pitch/demo y flujos guiados con herramientas MCP.
+#### Prioridad P1
+- [x] **P1.1 — Selección de cámara/micrófono y vúmetro en vivo:** `enumerateDevices()`, escucha `devicechange` y medidor Web Audio RMS de actividad del micrófono.
+- [x] **P1.2 — Separación de vistas, Modo Solo Teleprompter, Pantalla completa y Wake Lock:** 5 áreas diferenciadas (*Proyectos*, *Editor de guion*, *Solo Teleprompter*, *Grabación / HUD Activo*, *Revisar toma*), `Fullscreen API` y `Screen Wake Lock API`.
+- [x] **P1.3 — Formato de intercambio versionado y flujo IA sin MCP:** Exportación/importación `openprompter.project.v1` (`.json`), importación `.md`/`.txt` y modal *Pegar guion / IA* con generador de prompt y protección XSS/tamaño (`<= 2 MB`).
+- [x] **P1.4 — Accesibilidad, teclado e idiomas ES/EN:** Atajos documentados (`Espacio`, `R`, `↑/↓`, `Shift+↑/↓`, `+/-`, `M`, `G`, `F`, `Esc`, `?`) y selector Español/Inglés persistente.
+- [x] **P1.5 — Pruebas unitarias y E2E multi-navegador y offline (`file://`):** Suite Vitest + matriz Playwright (Chrome, Edge, Chromium, Firefox, WebKit, Android e iOS emulados) integrada en CI.
+- [x] **UX-001 & UX-002 — Modos de lectura adaptativos y teleprompter al ras de la cámara:** Distribuciones `Automático`, `Estándar`, `Notebook` (`< 20 px` del borde superior), `Celular` (vertical/horizontal con áreas seguras), `Escritorio` y `Teleprompter físico`, perfiles persistentes por dispositivo/proyecto y parámetros listos para MCP/Agent Skills.
 
 ---
 
-### Fase 3 — Funcionalidades avanzadas *(Evaluación futura — No implementar aún)*
+### Fase 2 — Integración MCP y Agent Skills *(Pendiente de autorización)*
 
-- Generación/exportación de subtítulos `SRT` y `VTT` sincronizados con el desplazamiento o transcripción opcional.
-- Grabación de pantalla (`getDisplayMedia`) y composición Picture-in-Picture para demos de software.
-- Control remoto desde teléfono celular en red local.
-- Biblioteca histórica multi-toma, portadas/contraportadas, branding personalizado y conversión de contenedores.
+- [ ] **P2.1 — Almacén local canónico (`~/.openprompter/`) compatible con `openprompter.project.v1` y Puente Loopback (`127.0.0.1`).**
+- [ ] **P2.2 — Implementación de las 13 herramientas MCP con `@modelcontextprotocol/server` v2 conectadas al estado vivo de la aplicación web.**
+- [ ] **P2.3 — Transporte `stdio` predeterminado y evaluación segura de Streamable HTTP local.**
+- [ ] **P2.4 — Pruebas reales extremo a extremo con Google Antigravity, Claude Code, Claude Desktop, OpenAI Codex, Cursor y VS Code.**
+
+---
+
+### Fase 3 — Funcionalidades avanzadas *(Postergada)*
+
+- Biblioteca histórica local de múltiples grabaciones/tomas por proyecto.
+- Integraciones específicas con hardware profesional de teleprompter y pedales/controles remotos desde celular.
+- Subtítulos `SRT` / `VTT`, transcripción local/opcional y traducción de guiones.
+- Grabación de pantalla, Picture-in-Picture, portadas/contraportadas y control remoto desde celular.
 
 ---
 
 ### Fase 4 — Lanzamiento público (`v1.0.0`)
 
-- Confirmación definitiva de nombre y dominio público.
-- Despliegue automatizado de la aplicación web pública y adjunto automático de `openprompter.html` en GitHub Releases.
-- Publicación del paquete `@openprompter/mcp-server` (o nombre definitivo) en npm.
-- Documentación bilingüe completa (ES/EN), video demostrativo grabado con la propia herramienta y cambio de visibilidad del repositorio a público.
+- Evaluación final de nombre definitivo (`OpenPrompter` vs `LibreCue`).
+- Despliegue web público, publicación npm del servidor MCP, release con `openprompter.html` y apertura pública del repositorio.
