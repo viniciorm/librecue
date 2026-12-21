@@ -4,6 +4,11 @@ Todos los cambios relevantes de este proyecto se documentan en este archivo sigu
 
 ## [Unreleased]
 
+### Fixed
+- **BUG-001 — Eliminación de monitoreo involuntario de micrófono por parlantes (`apps/web`):**
+  - **Causa raíz:** El elemento `<video>` oculto utilizado como fuente de decodificación de cuadros para la vista previa (`hiddenSourceVideo`) recibía el `MediaStream` combinado de cámara + micrófono (`this.sourceVideo.srcObject = stream`), mientras que `h("video", { attrs: { muted: true } })` invocaba únicamente `setAttribute("muted", "")` (que en el estándar HTML modifica `defaultMuted`, dejando la propiedad de ejecución `HTMLMediaElement.muted` en `false` y `volume = 1`). Al ejecutar `sourceVideo.play()`, el navegador reproducía la pista de audio en vivo por los parlantes del equipo.
+  - **Solución en profundidad:** (1) Separación estricta de flujos asignando a `sourceVideo.srcObject` un `MediaStream` exclusivo de video (`new MediaStream(stream.getVideoTracks())`, 0 pistas de audio); (2) aplicación explícita de `defaultMuted = true`, `muted = true` y `volume = 0` tanto en `dom.ts` como antes y después de `play()` en `RecorderEngine`; (3) aislamiento del vúmetro Web Audio (`new MediaStream(stream.getAudioTracks())` → `MediaStreamAudioSourceNode` → `AnalyserNode`, sin conexión alguna a `audioContext.destination`) con desconexión explícita de nodos (`disconnect()`) y cierre de `AudioContext`; y (4) liberación inmediata de cámara, micrófono y `AudioContext` al detener una grabación, al cancelar la cuenta regresiva o al abandonar la pestaña de grabación.
+
 ### Added (Fase 1 — Teleprompter Genérico, Grabación Transparente y HTML Autónomo)
 - **Gestión completa de proyectos y bloques dinámicos (`@openprompter/core`, `apps/web`):** Creación de proyectos en blanco o desde plantillas genéricas bilingües (ES/EN), edición de título/descripción/WPM, creación, renombrado personalizado, duplicación, eliminación y reordenamiento de bloques con estimación de duración oral por bloque y total.
 - **Formato de intercambio versionado (`openprompter.project.v1`) y flujo IA sin MCP:** Exportación e importación JSON validada con `zod` (límite de seguridad de 2 MB), exportación e importación de Markdown estructurado/texto plano y diálogo «Pegar guion / IA» con prompt sugerido copiable en 1 clic (`docs/EXCHANGE_FORMAT.md`).

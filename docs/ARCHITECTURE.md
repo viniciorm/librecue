@@ -97,5 +97,8 @@ Al abrir `openprompter.html` directamente desde el disco o desde una app de mens
    - Si el sensor ya entrega la proporción exacta solicitada, se graba el `MediaStream` nativo sin recomposición por Canvas, ahorrando CPU y batería en móviles; el Canvas solo entra cuando se requiere recorte proporcional (`9:16`, `1:1`, `4:3`, `custom`) sincronizado con `requestVideoFrameCallback` / `requestAnimationFrame` activo.
 3. **Grabación resiliente ante fallos:**
    - Los fragmentos emitidos por `MediaRecorder.ondataavailable` se persisten incrementalmente en un almacén temporal de `IndexedDB` cuando está disponible, permitiendo recuperar una toma interrumpida por cierre accidental de pestaña.
-4. **Persistencia de dispositivos entre tomas:**
-   - Al detener una grabación, los permisos y el stream pueden mantenerse en espera opcionalmente para repetir tomas inmediatas, liberándose de inmediato cuando el usuario pulsa "Apagar cámara/micrófono", cambia a solo lectura o cierra la pestaña (`pagehide`).
+4. **Separación estricta entre Captura, Vista Previa, Análisis de Señal y Reproducción (Prevención de retroalimentación acústica — `BUG-001`):**
+   - **Vista previa de video (`sourceVideo`):** Recibe exclusivamente un `MediaStream` de solo pistas de video (`new MediaStream(stream.getVideoTracks())`, cero pistas de audio) y mantiene `defaultMuted = true`, `muted = true` y `volume = 0`.
+   - **Vúmetro de micrófono (`AudioContext`):** Procesa un `MediaStream` de solo audio conectado únicamente a `AnalyserNode`, sin conectar jamás ningún nodo a `audioContext.destination`.
+   - **Grabación (`MediaRecorder`):** Consume las pistas originales sin alteración de ganancia ni recodificación de audio.
+   - **Liberación y Reproducción:** Al detener una grabación, cancelar la cuenta regresiva o salir de la pestaña de grabación, se desconectan los nodos Web Audio, se cierra el `AudioContext` y se detienen todas las pistas de captura (`track.stop()`), de modo que el audio solo se reproduce en la vista *Revisar toma* sobre el archivo ya finalizado.

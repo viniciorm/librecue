@@ -96,3 +96,21 @@
   2. **Confirmación explícita de guardado de toma:** Dado que `<a download>` no notifica si el usuario canceló el diálogo del sistema operativo, el estado distingue `downloadTriggered` de `confirmedSaved`. Mientras `confirmedSaved === false`, se mantiene el aviso de toma pendiente, se solicita confirmación antes de sobrescribir con una nueva toma y se activa `beforeunload`.
   3. **Puerta de verificación de reproducibilidad (`verifyMediaBlobPlayable`):** Al reconstruir fragmentos de una grabación interrumpida desde `IndexedDB`, se carga el `Blob` en un elemento multimedia aislado verificando `loadedmetadata`, ausencia de `MediaError` y dimensiones válidas antes de presentarlo como grabación reproducible; si el contenedor quedó truncado/ilegible, se informa con honestidad ofreciendo descarga binaria para reparación externa o descarte explícito.
   4. **Nombre provisional:** Se conserva `OpenPrompter` durante Fase 1–3 y se registra `LibreCue` como candidato preferente para la evaluación previa al lanzamiento público en Fase 4.
+
+---
+
+## ADR-010: Aislamiento estricto entre Captura, Vista Previa, Análisis de Señal y Reproducción (Corrección BUG-001)
+
+- **Fecha:** 2026-12-21
+- **Estado:** Aceptada e implementada en `feat/phase-1-teleprompter`
+- **Contexto:** En pruebas manuales de aceptación de Fase 1 se detectó `BUG-001`: al activar dispositivos en modo con micrófono, la voz del usuario se reproducía en tiempo real por los parlantes del computador.
+- **Causa raíz identificada:**
+  1. En el estándar WHATWG HTML, asignar el atributo `setAttribute("muted", "")` sobre un `<video>` creado dinámicamente establece `defaultMuted = true`, pero no garantiza `videoElement.muted = true` en tiempo de ejecución.
+  2. `RecorderEngine.activateDevices()` asignaba el `MediaStream` completo (`video` + `audio`) a `this.sourceVideo.srcObject` para extraer cuadros hacia el `<canvas>` de vista previa, provocando que `sourceVideo.play()` enviara la pista del micrófono a la salida de audio del sistema.
+- **Decisión arquitectónica:**
+  1. ** Separación física de `MediaStream` por propósito:**
+     - *Vista previa de video (`sourceVideo`):* Recibe únicamente `new MediaStream(stream.getVideoTracks())` (cero pistas de audio) y fuerza `defaultMuted = true`, `muted = true` y `volume = 0`.
+     - *Análisis de nivel / vúmetro (`AudioContext`):* Recibe `new MediaStream(stream.getAudioTracks())` conectado únicamente `MediaStreamAudioSourceNode → AnalyserNode` (extremo muerto, prohibida cualquier conexión a `audioContext.destination` por defecto).
+     - *Grabación (`MediaRecorder`):* Recibe las pistas crudas intactas (`outputStream`), preservando el 100 % de la calidad del audio grabado.
+     - *Reproducción (`Revisar toma`):* Se habilita únicamente sobre el `Blob` finalizado tras liberar por completo los dispositivos de captura (`track.stop()`) y desconectar/cerrar el `AudioContext` (`disconnect()` + `close()`), evitando también bloqueos de perfil Bluetooth (HFP vs A2DP).
+  2. **Monitoreo futuro:** En caso de añadir monitoreo por auriculares en una fase futura, deberá implementarse mediante un nodo `GainNode` explícito desconectado por defecto (`opt-in` del usuario).

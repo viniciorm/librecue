@@ -99,6 +99,7 @@ function classifyDomMediaError(err: unknown): RecorderEngineError {
 
 export class RecorderEngine {
   private rawStream: MediaStream | null = null;
+  private previewVideoStream: MediaStream | null = null;
   private outputStream: MediaStream | null = null;
   private recorder: MediaRecorder | null = null;
   private chunks: Blob[] = [];
@@ -111,9 +112,12 @@ export class RecorderEngine {
 
   private rVfcHandle: number | null = null;
   private drawRafId: number | null = null;
+  private drawBackupTimer: ReturnType<typeof setInterval> | null = null;
+  private lastFrameDrawMs = 0;
   private pumpingFrames = false;
 
   private audioCtx: AudioContext | null = null;
+  private micSource: MediaStreamAudioSourceNode | null = null;
   private analyser: AnalyserNode | null = null;
   private micSampleBuffer: Uint8Array<ArrayBuffer> | null = null;
   private micTimer: ReturnType<typeof setInterval> | null = null;
@@ -134,9 +138,17 @@ export class RecorderEngine {
   }
 
   bindElements(videoEl: HTMLVideoElement, canvasEl: HTMLCanvasElement): void {
+    this.enforceSilentPreviewElement(videoEl);
     this.sourceVideo = videoEl as VideoWithFrameCallback;
     this.previewCanvas = canvasEl;
     this.previewCtx = canvasEl.getContext("2d", { alpha: false });
+  }
+
+  private enforceSilentPreviewElement(videoEl: HTMLVideoElement): void {
+    videoEl.setAttribute("muted", "");
+    videoEl.defaultMuted = true;
+    videoEl.muted = true;
+    videoEl.volume = 0;
   }
 
   isDevicesReady(): boolean {
@@ -305,8 +317,31 @@ export class RecorderEngine {
           throw new RecorderEngineError("generic", "Video/Canvas preview elements are not bound.");
         }
 
-        this.sourceVideo.srcObject = stream;
+        // Separación estricta entre vista previa y captura de audio (BUG-001):
+        // El elemento <video> oculto recibe ÚNICAMENTE pistas de video (cero pistas de audio)
+        // y además permanece forzado a defaultMuted=true, muted=true y volume=0.
+        this.enforceSilentPreviewElement(this.sourceVideo);
+        this.previewVideoStream = new MediaStream(stream.getVideoTracks());
+        this.sourceVideo.srcObject = this.previewVideoStream;
         await this.sourceVideo.play();
+        this.enforceSilentPreviewElement(this.sourceVideo);
+
+        if (this.sourceVideo.readyState < 2) {
+          await new Promise<void>((resolve) => {
+            const vid = this.sourceVideo;
+            if (!vid || vid.readyState >= 2) {
+              resolve();
+              return;
+            }
+            const done = () => {
+              clearTimeout(tId);
+              vid.removeEventListener("loadeddata", done);
+              resolve();
+            };
+            const tId = setTimeout(done, 1200);
+            vid.addEventListener("loadeddata", done, { once: true });
+          });
+        }
 
         const vTrack = stream.getVideoTracks()[0];
         const trackSettings = vTrack?.getSettings?.() ?? {};
@@ -335,7 +370,7 @@ export class RecorderEngine {
 
         this.previewCanvas.width = effectiveW;
         this.previewCanvas.height = effectiveH;
-        this.startCanvasPump();
+        this.startCanvasPump(effectiveFps);
 
         if (outInfo?.usesCanvasCrop) {
           if (typeof this.previewCanvas.captureStream !== "function") {
@@ -493,9 +528,12 @@ export class RecorderEngine {
     }
 
     this.outputStream = null;
+    this.previewVideoStream = null;
     this.rawStream = null;
     if (this.sourceVideo) {
+      this.sourceVideo.pause();
       this.sourceVideo.srcObject = null;
+      this.enforceSilentPreviewElement(this.sourceVideo);
     }
 
     this.diagnostics = null;
@@ -534,33 +572,40 @@ export class RecorderEngine {
       canvas.width,
       canvas.height
     );
+    this.lastFrameDrawMs = performance.now();
   }
 
-  private startCanvasPump(): void {
+  private startCanvasPump(targetFps = 30): void {
     this.stopCanvasPump();
     this.pumpingFrames = true;
     this.drawCurrentVideoFrame();
 
+    const safeFps = Math.max(15, Math.min(60, targetFps));
+    const frameIntervalMs = 1000 / safeFps;
+
     const step = () => {
       if (!this.pumpingFrames || !this.sourceVideo) return;
       this.drawCurrentVideoFrame();
-
-      if (typeof this.sourceVideo.requestVideoFrameCallback === "function") {
-        this.rVfcHandle = this.sourceVideo.requestVideoFrameCallback(step);
-      } else {
-        this.drawRafId = requestAnimationFrame(step);
-      }
+      this.drawRafId = requestAnimationFrame(step);
     };
 
-    if (this.sourceVideo && typeof this.sourceVideo.requestVideoFrameCallback === "function") {
-      this.rVfcHandle = this.sourceVideo.requestVideoFrameCallback(step);
-    } else {
-      this.drawRafId = requestAnimationFrame(step);
-    }
+    this.drawRafId = requestAnimationFrame(step);
+
+    // Respaldo contra suspensión de rAF en ventanas en segundo plano para que canvas.captureStream nunca quede vacío
+    this.drawBackupTimer = setInterval(() => {
+      if (!this.pumpingFrames) return;
+      if (performance.now() - this.lastFrameDrawMs >= frameIntervalMs * 1.5) {
+        this.drawCurrentVideoFrame();
+      }
+    }, Math.round(frameIntervalMs));
   }
 
   private stopCanvasPump(): void {
     this.pumpingFrames = false;
+    if (this.drawBackupTimer !== null) {
+      clearInterval(this.drawBackupTimer);
+      this.drawBackupTimer = null;
+    }
     if (
       this.rVfcHandle !== null &&
       this.sourceVideo &&
@@ -579,19 +624,30 @@ export class RecorderEngine {
   private startMicMeter(stream: MediaStream): void {
     this.stopMicMeter();
     try {
+      const audioTracks = stream.getAudioTracks();
+      if (audioTracks.length === 0) return;
+
       const AudioContextCtor =
         window.AudioContext ||
         (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
       if (!AudioContextCtor) return;
 
       const ctx = new AudioContextCtor();
-      const source = ctx.createMediaStreamSource(stream);
+      // Aislar exclusivamente la señal de audio para análisis de nivel (vúmetro).
+      // PROHIBIDO conectar `source` o `analyser` a `ctx.destination` para evitar monitoreo por parlantes.
+      const audioOnlyStream = new MediaStream(audioTracks);
+      const source = ctx.createMediaStreamSource(audioOnlyStream);
       const analyser = ctx.createAnalyser();
       analyser.fftSize = 256;
       source.connect(analyser);
 
+      if (ctx.state === "suspended") {
+        void ctx.resume().catch(() => {});
+      }
+
       const buffer = new Uint8Array(new ArrayBuffer(analyser.fftSize));
       this.audioCtx = ctx;
+      this.micSource = source;
       this.analyser = analyser;
       this.micSampleBuffer = buffer;
 
@@ -617,7 +673,22 @@ export class RecorderEngine {
       clearInterval(this.micTimer);
       this.micTimer = null;
     }
-    this.analyser = null;
+    if (this.micSource) {
+      try {
+        this.micSource.disconnect();
+      } catch {
+        // Ignorar si ya fue desconectado
+      }
+      this.micSource = null;
+    }
+    if (this.analyser) {
+      try {
+        this.analyser.disconnect();
+      } catch {
+        // Ignorar si ya fue desconectado
+      }
+      this.analyser = null;
+    }
     this.micSampleBuffer = null;
     if (this.audioCtx) {
       void this.audioCtx.close().catch(() => {});

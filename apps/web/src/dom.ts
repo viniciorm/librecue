@@ -32,6 +32,10 @@ export function h<K extends keyof HTMLElementTagNameMap>(
         if (val === undefined || val === false) continue;
         if (val === true) {
           el.setAttribute(key, "");
+          if (key === "muted" && el instanceof HTMLMediaElement) {
+            el.defaultMuted = true;
+            el.muted = true;
+          }
         } else {
           el.setAttribute(key, String(val));
         }

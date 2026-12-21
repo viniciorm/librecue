@@ -383,4 +383,202 @@ test.describe("Phase 1 — Recording Modes, Honest Diagnostics, Denied Permissio
     await expect(page.getByTestId("recovery-banner")).toBeVisible();
     await expect(page.getByTestId("review-video-player")).toBeVisible();
   });
+
+  test("BUG-001 regression: microphone is never routed to speakers during preview/recording, VU meter works, resources close on cancel/stop, and recorded file retains real audio", async ({
+    page,
+    browserName
+  }) => {
+    test.skip(
+      browserName !== "chromium",
+      "Fake hardware MediaStream capture flags are Chromium-specific in headless CI"
+    );
+
+    await page.addInitScript(() => {
+      interface AudioSafetyProbe {
+        destinationConnections: number;
+        createdContexts: AudioContext[];
+        capturedTracks: MediaStreamTrack[];
+      }
+      const probe: AudioSafetyProbe = {
+        destinationConnections: 0,
+        createdContexts: [],
+        capturedTracks: []
+      };
+      (window as unknown as { __audioProbe: AudioSafetyProbe }).__audioProbe = probe;
+
+      // Espiar AudioNode.connect para detectar cualquier conexión accidental a AudioDestinationNode
+      const origConnect = AudioNode.prototype.connect;
+      AudioNode.prototype.connect = function (
+        this: AudioNode,
+        destination: unknown,
+        ...rest: unknown[]
+      ): unknown {
+        if (
+          typeof AudioDestinationNode !== "undefined" &&
+          destination instanceof AudioDestinationNode
+        ) {
+          probe.destinationConnections += 1;
+        }
+        return (origConnect as (...args: unknown[]) => unknown).apply(this, [destination, ...rest]);
+      } as typeof AudioNode.prototype.connect;
+
+      // Registrar instancias de AudioContext creadas por la aplicación
+      const OrigAudioCtx = window.AudioContext;
+      if (OrigAudioCtx) {
+        const WrappedAudioCtx = function (this: AudioContext, options?: AudioContextOptions) {
+          const instance = new OrigAudioCtx(options);
+          probe.createdContexts.push(instance);
+          return instance;
+        } as unknown as typeof AudioContext;
+        WrappedAudioCtx.prototype = OrigAudioCtx.prototype;
+        window.AudioContext = WrappedAudioCtx;
+      }
+
+      // Registrar todas las pistas entregadas por getUserMedia para verificar liberación
+      if (navigator.mediaDevices?.getUserMedia) {
+        const origGum = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+        navigator.mediaDevices.getUserMedia = async (constraints) => {
+          const stream = await origGum(constraints);
+          for (const tr of stream.getTracks()) {
+            probe.capturedTracks.push(tr);
+          }
+          return stream;
+        };
+      }
+    });
+
+    await page.goto("/");
+    await page.getByTestId("tab-studio").click();
+    await page.getByTestId("capture-mode-select").selectOption("video");
+    await page.getByTestId("countdown-select").selectOption("3");
+    await page.getByTestId("quality-select").selectOption("480");
+    await page.getByTestId("enable-devices-btn").click();
+    await expect(page.getByTestId("start-recording-btn")).toBeEnabled();
+
+    // 1. Verificar que el <video> oculto de vista previa está silenciado y tiene CERO pistas de audio
+    const previewState = await page
+      .getByTestId("hidden-preview-source-video")
+      .evaluate((vid: HTMLVideoElement) => {
+        const stream = vid.srcObject as MediaStream | null;
+        return {
+          muted: vid.muted,
+          defaultMuted: vid.defaultMuted,
+          volume: vid.volume,
+          audioTracksOnPreviewElement: stream ? stream.getAudioTracks().length : -1,
+          videoTracksOnPreviewElement: stream ? stream.getVideoTracks().length : 0
+        };
+      });
+    expect(previewState).toEqual({
+      muted: true,
+      defaultMuted: true,
+      volume: 0,
+      audioTracksOnPreviewElement: 0,
+      videoTracksOnPreviewElement: 1
+    });
+
+    // 2. Verificar que el vúmetro detecta actividad real del micrófono sin conectarse a destination
+    await expect
+      .poll(
+        async () => {
+          const widthStyle = await page
+            .locator('[data-testid="mic-meter"] .mic-meter-fill')
+            .evaluate((el) => Number.parseFloat((el as HTMLElement).style.width || "0"));
+          return widthStyle;
+        },
+        { timeout: 4000 }
+      )
+      .toBeGreaterThan(0);
+
+    const destConnsDuringPreview = await page.evaluate(
+      () =>
+        (window as unknown as { __audioProbe: { destinationConnections: number } }).__audioProbe
+          .destinationConnections
+    );
+    expect(destConnsDuringPreview).toBe(0);
+
+    // 3. Verificar liberación completa de recursos al CANCELAR cuenta regresiva
+    await page.getByTestId("start-recording-btn").click();
+    await expect(page.getByTestId("countdown-overlay")).toBeVisible();
+    await page.getByTestId("cancel-countdown-btn").click();
+
+    await expect
+      .poll(async () =>
+        page.evaluate(() => {
+          const p = (
+            window as unknown as {
+              __audioProbe: {
+                createdContexts: AudioContext[];
+                capturedTracks: MediaStreamTrack[];
+              };
+            }
+          ).__audioProbe;
+          const allTracksEnded = p.capturedTracks.every((t) => t.readyState === "ended");
+          const allCtxClosed = p.createdContexts.every((c) => c.state === "closed");
+          return allTracksEnded && allCtxClosed;
+        })
+      )
+      .toBe(true);
+
+    // 4. Grabar Video + Audio real (con recorte 9:16 sobre Canvas), detener, verificar liberación de captura y verificar onda de audio grabada
+    await page.getByTestId("countdown-select").selectOption("0");
+    await page.getByTestId("aspect-select").selectOption("9:16");
+    await page.getByTestId("enable-devices-btn").click();
+    await expect(page.getByTestId("start-recording-btn")).toBeEnabled();
+    await page.getByTestId("start-recording-btn").click();
+    await page.waitForTimeout(1400);
+    await page.getByTestId("stop-recording-btn").click();
+
+    await expect(page.getByTestId("review-take-panel")).toBeVisible();
+
+    const postRecordCheck = await page.evaluate(async () => {
+      const p = (
+        window as unknown as {
+          __audioProbe: {
+            destinationConnections: number;
+            createdContexts: AudioContext[];
+            capturedTracks: MediaStreamTrack[];
+          };
+        }
+      ).__audioProbe;
+
+      const allCaptureTracksEnded = p.capturedTracks.every((t) => t.readyState === "ended");
+      const allCaptureContextsClosed = p.createdContexts.every((c) => c.state === "closed");
+
+      const reviewVideo = document.querySelector(
+        '[data-testid="review-video-player"]'
+      ) as HTMLVideoElement;
+
+      // Decodificar el archivo grabado para comprobar que el audio fue registrado con señal real (no silencio)
+      const arrayBuf = await (await fetch(reviewVideo.src)).arrayBuffer();
+      const OfflineCtx = window.OfflineAudioContext;
+      const decodeCtx = new OfflineCtx(1, 44100, 44100);
+      const decoded = await decodeCtx.decodeAudioData(arrayBuf);
+      const samples = decoded.getChannelData(0);
+      let peak = 0;
+      for (let i = 0; i < samples.length; i++) {
+        const abs = Math.abs(samples[i] ?? 0);
+        if (abs > peak) peak = abs;
+      }
+
+      return {
+        destinationConnections: p.destinationConnections,
+        allCaptureTracksEnded,
+        allCaptureContextsClosed,
+        reviewPlayerMuted: reviewVideo.muted,
+        reviewPlayerVolume: reviewVideo.volume,
+        recordedAudioChannels: decoded.numberOfChannels,
+        recordedAudioDuration: decoded.duration,
+        recordedAudioPeakAmplitude: peak
+      };
+    });
+
+    expect(postRecordCheck.destinationConnections).toBe(0);
+    expect(postRecordCheck.allCaptureTracksEnded).toBe(true);
+    expect(postRecordCheck.allCaptureContextsClosed).toBe(true);
+    expect(postRecordCheck.reviewPlayerMuted).toBe(false);
+    expect(postRecordCheck.reviewPlayerVolume).toBe(1);
+    expect(postRecordCheck.recordedAudioChannels).toBeGreaterThanOrEqual(1);
+    expect(postRecordCheck.recordedAudioDuration).toBeGreaterThan(0.5);
+    expect(postRecordCheck.recordedAudioPeakAmplitude).toBeGreaterThan(0.01);
+  });
 });

@@ -84,8 +84,19 @@ export class OpenPrompterApp {
     this.root = root;
 
     this.hiddenSourceVideo = h("video", {
-      attrs: { autoplay: true, muted: true, playsinline: true, hidden: true }
+      className: "offscreen-video-decoder",
+      attrs: {
+        autoplay: true,
+        muted: true,
+        playsinline: true,
+        tabindex: -1,
+        "aria-hidden": "true"
+      },
+      dataset: { testid: "hidden-preview-source-video" }
     });
+    this.hiddenSourceVideo.defaultMuted = true;
+    this.hiddenSourceVideo.muted = true;
+    this.hiddenSourceVideo.volume = 0;
     this.sharedPreviewCanvas = h("canvas", {
       className: "preview-canvas mirror",
       attrs: { "aria-label": "Camera preview" }
@@ -198,12 +209,17 @@ export class OpenPrompterApp {
           wasInterrupted: false
         });
 
+        // Liberar inmediatamente micrófono, cámara y AudioContext al finalizar la toma
+        // para separar por completo la captura de la reproducción en «Revisar toma».
+        this.recorder.releaseDevices();
+
         this.tab = "review";
         this.render();
       },
       onRecordingError: (err) => {
         this.stopRecordingClock();
         this.prompter.pause(false);
+        this.recorder.releaseDevices();
         this.mediaErrorMessage = this.formatMediaError(err);
         this.render();
       }
@@ -213,6 +229,9 @@ export class OpenPrompterApp {
   }
 
   async start(): Promise<void> {
+    if (!this.hiddenSourceVideo.isConnected) {
+      document.body.append(this.hiddenSourceVideo);
+    }
     await this.storage.init();
 
     const browserDefaultLocale: SupportedLocale =
@@ -334,8 +353,9 @@ export class OpenPrompterApp {
     if (this.tab === "prompter" && nextTab !== "prompter") {
       this.prompter.pause();
     }
-    // Modo Solo Teleprompter jamás mantiene cámara o micrófono encendidos
-    if (nextTab === "prompter" && this.recorder.isDevicesReady()) {
+    // Al salir de «Grabación» hacia cualquier otra vista (incluyendo Solo Teleprompter o Revisar toma),
+    // liberar siempre cámara, micrófono y AudioContext activos.
+    if (nextTab !== "studio" && this.recorder.isDevicesReady()) {
       this.recorder.releaseDevices();
     }
     this.mediaErrorMessage = null;
@@ -355,6 +375,7 @@ export class OpenPrompterApp {
     window.addEventListener("pagehide", () => {
       this.prompter.destroy();
       this.recorder.destroy();
+      this.hiddenSourceVideo.remove();
       if (this.activeTake?.objectUrl) {
         URL.revokeObjectURL(this.activeTake.objectUrl);
       }
@@ -536,6 +557,9 @@ export class OpenPrompterApp {
     if (appMount) {
       appMount.replaceChildren();
     }
+    for (const node of clone.querySelectorAll(".offscreen-video-decoder")) {
+      node.remove();
+    }
     const serialized = `<!DOCTYPE html>\n${clone.outerHTML}`;
     this.triggerTextDownload("openprompter.html", serialized, "text/html;charset=utf-8");
   }
@@ -630,7 +654,7 @@ export class OpenPrompterApp {
       if (this.countdownRemaining === null) return;
       this.countdownRemaining -= 1;
       if (this.countdownRemaining <= 0) {
-        this.cancelCountdown(false);
+        this.cancelCountdown(false, false);
         this.beginActualRecording(true);
       } else {
         this.render();
@@ -638,12 +662,15 @@ export class OpenPrompterApp {
     }, 1000);
   }
 
-  private cancelCountdown(reRender = true): void {
+  private cancelCountdown(reRender = true, releaseHardware = true): void {
     if (this.countdownInterval !== null) {
       clearInterval(this.countdownInterval);
       this.countdownInterval = null;
     }
     this.countdownRemaining = null;
+    if (releaseHardware && this.recorder.isDevicesReady()) {
+      this.recorder.releaseDevices();
+    }
     if (reRender) {
       this.render();
     }
@@ -746,7 +773,6 @@ export class OpenPrompterApp {
     const shell = h(
       "div",
       { className: "app-shell" },
-      this.hiddenSourceVideo,
       !isBusyRecording && this.renderTopBar(proj),
       !isBusyRecording && this.renderNavTabs(),
       this.toastMessage &&

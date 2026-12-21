@@ -70,7 +70,9 @@ export async function verifyMediaBlobPlayable(
   return new Promise<boolean>((resolve) => {
     const el = document.createElement(mode === "audio" ? "audio" : "video");
     el.preload = "metadata";
+    el.defaultMuted = true;
     el.muted = true;
+    el.volume = 0;
     const objectUrl = URL.createObjectURL(blob);
     let settled = false;
 
