@@ -3,15 +3,21 @@ import type { ScriptBlock } from "./schemas.js";
 export interface DurationEstimate {
   wordCount: number;
   characterCount: number;
+  paragraphCount: number;
   wordsPerMinute: number;
   estimatedSeconds: number;
   formattedTime: string;
 }
 
-/**
- * Estima el tiempo de lectura natural de un texto o conjunto de bloques de guion.
- * Velocidad oral estándar de referencia en teleprompter: 130-145 palabras por minuto.
- */
+export interface ProjectDurationBreakdown {
+  total: DurationEstimate;
+  blocks: Array<{
+    blockId: string;
+    title: string;
+    estimate: DurationEstimate;
+  }>;
+}
+
 export function countWords(text: string): number {
   const trimmed = text.trim();
   if (!trimmed) return 0;
@@ -50,13 +56,31 @@ export function estimateReadingDuration(
 
   const speakingSeconds = (wordCount / wordsPerMinute) * 60;
   const pauseSeconds = paragraphCount > 1 ? (paragraphCount - 1) * pausePerParagraphSeconds : 0;
-  const estimatedSeconds = Math.ceil(speakingSeconds + pauseSeconds);
+  const estimatedSeconds = wordCount === 0 ? 0 : Math.ceil(speakingSeconds + pauseSeconds);
 
   return {
     wordCount,
     characterCount,
+    paragraphCount,
     wordsPerMinute,
     estimatedSeconds,
     formattedTime: formatSecondsToClock(estimatedSeconds)
+  };
+}
+
+export function estimateProjectDuration(
+  blocks: Pick<ScriptBlock, "id" | "title" | "paragraphs">[],
+  wordsPerMinute = 135,
+  pausePerParagraphSeconds = 0.6
+): ProjectDurationBreakdown {
+  const perBlock = blocks.map((block) => ({
+    blockId: block.id,
+    title: block.title,
+    estimate: estimateReadingDuration([block], wordsPerMinute, pausePerParagraphSeconds)
+  }));
+
+  return {
+    total: estimateReadingDuration(blocks, wordsPerMinute, pausePerParagraphSeconds),
+    blocks: perBlock
   };
 }

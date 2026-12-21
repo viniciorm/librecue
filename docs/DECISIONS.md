@@ -83,3 +83,16 @@
 - **Fecha:** 2026-12-21
 - **Estado:** Aceptada
 - **Decisión:** Estructurar `skills/openprompter/SKILL.md` siguiendo el estándar abierto `agentskills.io` (frontmatter YAML con `name`, `description`, `license`, `compatibility`, `metadata`), compatible de forma nativa con Google Antigravity, Claude Code, OpenAI Codex y asistentes compatibles, funcionando tanto con el servidor MCP como sin él (generación de guiones JSON/Markdown listos para importar en `openprompter.html`).
+
+---
+
+## ADR-009: Implementación de Fase 1 en TypeScript modular puro sin framework y verificación real de contenedores recuperados
+
+- **Fecha:** 2026-12-21
+- **Estado:** Aceptada e implementada en `feat/phase-1-teleprompter`
+- **Contexto:** Tras aprobar Fase 0, se priorizó TypeScript modular sin framework (reservando Preact solo si resultaba indispensable) y se exigió no asumir que un clic en Descargar equivale a archivo guardado ni prometer recuperación de grabaciones sin comprobar que el contenedor multimedia es reproducible.
+- **Decisiones técnicas aplicadas:**
+  1. **Cero framework de UI:** Se implementó un helper DOM seguro contra XSS (`apps/web/src/dom.ts` basado exclusivamente en `createElement` y `textContent`) y actualización directa de nodos reactivos para cronómetro, vúmetro de micrófono y sliders tipográficos. Esto evitó conflictos entre Virtual DOM y `scrollTop` de alta frecuencia / `HTMLCanvasElement.captureStream()`, manteniendo `openprompter.html` en ~195 KB (~56 KB gzip, incluyendo `zod` completo embebido para validación offline).
+  2. **Confirmación explícita de guardado de toma:** Dado que `<a download>` no notifica si el usuario canceló el diálogo del sistema operativo, el estado distingue `downloadTriggered` de `confirmedSaved`. Mientras `confirmedSaved === false`, se mantiene el aviso de toma pendiente, se solicita confirmación antes de sobrescribir con una nueva toma y se activa `beforeunload`.
+  3. **Puerta de verificación de reproducibilidad (`verifyMediaBlobPlayable`):** Al reconstruir fragmentos de una grabación interrumpida desde `IndexedDB`, se carga el `Blob` en un elemento multimedia aislado verificando `loadedmetadata`, ausencia de `MediaError` y dimensiones válidas antes de presentarlo como grabación reproducible; si el contenedor quedó truncado/ilegible, se informa con honestidad ofreciendo descarga binaria para reparación externa o descarte explícito.
+  4. **Nombre provisional:** Se conserva `OpenPrompter` durante Fase 1–3 y se registra `LibreCue` como candidato preferente para la evaluación previa al lanzamiento público en Fase 4.

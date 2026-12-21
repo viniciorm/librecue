@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main, develop]
+    branches: [main, develop, "feat/**"]
   pull_request:
     branches: [main, develop]
 
@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   verify:
-    name: Lint, Typecheck, Test & Standalone HTML Verification
+    name: Lint, Typecheck, Unit & Offline E2E Tests & Standalone HTML
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -43,6 +43,12 @@ jobs:
 
       - name: Verify standalone single-file HTML (offline & zero-CDN check)
         run: pnpm run check:singlefile
+
+      - name: Install Playwright Chromium for E2E & file:// offline tests
+        run: pnpm exec playwright install --with-deps chromium
+
+      - name: Run E2E functional, media recording, and offline file:// tests
+        run: pnpm run test:e2e
 
       - name: Upload standalone openprompter.html artifact
         uses: actions/upload-artifact@v4

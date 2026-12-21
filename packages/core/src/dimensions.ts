@@ -1,4 +1,4 @@
-import type { AspectRatioPreset, QualityTier } from "./schemas.js";
+import type { AspectRatioPreset, MediaStreamDiagnostics, QualityTier } from "./schemas.js";
 
 export interface Dimensions {
   width: number;
@@ -80,4 +80,75 @@ export function calculateCenterCrop(
   const sy = (sourceHeight - cropHeight) / 2;
 
   return { sx, sy, cropWidth, cropHeight };
+}
+
+export interface SensorReading {
+  width: number;
+  height: number;
+  fps: number | null;
+  deviceLabel?: string;
+}
+
+/**
+ * Construye el diagnóstico transparente comparando lo solicitado por el usuario,
+ * lo obtenido realmente del sensor de cámara y la salida efectiva sin ocultar reescalados.
+ */
+export function buildMediaDiagnostics(params: {
+  requestedWidth: number;
+  requestedHeight: number;
+  requestedFps: number;
+  sensor: SensorReading | null;
+  mimeType?: string;
+}): MediaStreamDiagnostics {
+  const { requestedWidth, requestedHeight, requestedFps, sensor, mimeType } = params;
+
+  if (!sensor || sensor.width <= 0 || sensor.height <= 0) {
+    return {
+      requested: {
+        width: requestedWidth,
+        height: requestedHeight,
+        fps: requestedFps
+      },
+      actualSensor: null,
+      output: null
+    };
+  }
+
+  const crop = calculateCenterCrop(sensor.width, sensor.height, requestedWidth, requestedHeight);
+
+  // Detecta si la salida en píxeles excede la región real recortada del sensor (reescalado)
+  const upscaledFromSensor =
+    requestedWidth > Math.ceil(crop.cropWidth) + 2 ||
+    requestedHeight > Math.ceil(crop.cropHeight) + 2;
+
+  const ratiosMatch =
+    Math.abs(sensor.width / sensor.height - requestedWidth / requestedHeight) < 0.015;
+  const sizesMatch =
+    Math.abs(sensor.width - requestedWidth) <= 2 && Math.abs(sensor.height - requestedHeight) <= 2;
+
+  const usesCanvasCrop = !(ratiosMatch && sizesMatch);
+  const effectiveFps =
+    sensor.fps && sensor.fps > 0 ? Math.min(requestedFps, Math.round(sensor.fps)) : requestedFps;
+
+  return {
+    requested: {
+      width: requestedWidth,
+      height: requestedHeight,
+      fps: requestedFps
+    },
+    actualSensor: {
+      width: sensor.width,
+      height: sensor.height,
+      fps: sensor.fps !== null ? Math.round(sensor.fps * 10) / 10 : null,
+      ...(sensor.deviceLabel ? { deviceLabel: sensor.deviceLabel } : {})
+    },
+    output: {
+      width: usesCanvasCrop ? requestedWidth : sensor.width,
+      height: usesCanvasCrop ? requestedHeight : sensor.height,
+      fps: effectiveFps,
+      ...(mimeType ? { mimeType } : {}),
+      usesCanvasCrop,
+      upscaledFromSensor: usesCanvasCrop ? upscaledFromSensor : false
+    }
+  };
 }

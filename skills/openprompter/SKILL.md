@@ -45,6 +45,6 @@ This skill guides AI assistants in authoring natural spoken scripts and preparin
 
 ### Mode B — Without MCP Server (Standalone HTML / Web Users)
 1. Output either:
-   - Clean paragraph-separated Markdown/plain text ready to paste into `openprompter.html`, or
-   - A schema-valid `.openprompter.json` file matching `ProjectSchema` (`schemaVersion: 1`) so the user can import it directly offline.
+   - Structured Markdown with YAML frontmatter (`title`, `locale`, `wpm`, `aspect`, `mode`), `## Block Name` headings, and `> Stage cue` notes ready to paste directly into **OpenPrompter → Projects → Paste script / AI** (see `docs/EXCHANGE_FORMAT.md`), or
+   - A schema-valid `.openprompter.json` file matching `openprompter.project.v1` (`schemaVersion: 1`) so the user can import it directly offline into `openprompter.html` or the Web app.
 2. Explicitly display the estimated duration (`MM:SS` at target WPM) and recommended aspect ratio / font size / scroll speed.

@@ -1,12 +1,29 @@
 import { describe, expect, it } from "vitest";
 import {
+  addScriptBlock,
+  BUILTIN_TEMPLATES,
+  buildMediaDiagnostics,
+  buildRecordingFilename,
   calculateCenterCrop,
   calculateTargetDimensions,
+  createEmptyProject,
+  duplicateScriptBlock,
+  EXCHANGE_FORMAT_ID,
+  estimateProjectDuration,
   estimateReadingDuration,
-  ProjectSchema
+  exportProjectToJson,
+  exportProjectToMarkdown,
+  ImportValidationError,
+  importProjectFromJson,
+  importProjectFromTextOrMarkdown,
+  moveScriptBlock,
+  ProjectSchema,
+  removeScriptBlock,
+  reorderScriptBlocksByIds,
+  updateScriptBlock
 } from "../src/index.js";
 
-describe("@openprompter/core — dimensions & crop", () => {
+describe("@openprompter/core — dimensions, crop & honest sensor diagnostics", () => {
   it("computes standard 16:9 1080p dimensions as even integers", () => {
     expect(calculateTargetDimensions({ aspect: "16:9", quality: 1080 })).toEqual({
       width: 1920,
@@ -40,42 +57,167 @@ describe("@openprompter/core — dimensions & crop", () => {
     expect(crop.sx).toBeCloseTo((1920 - 607.5) / 2, 2);
     expect(crop.sy).toBe(0);
   });
-});
 
-describe("@openprompter/core — reading duration & schemas", () => {
-  it("estimates reading duration including natural paragraph pauses", () => {
-    const sampleParagraph = Array.from({ length: 135 }, () => "palabra").join(" ");
-    const result = estimateReadingDuration([{ paragraphs: [sampleParagraph] }], 135, 0.5);
-    expect(result.wordCount).toBe(135);
-    expect(result.estimatedSeconds).toBe(60);
-    expect(result.formattedTime).toBe("01:00");
+  it("flags upscaledFromSensor=true and caps effective FPS when sensor is lower than requested", () => {
+    const diag = buildMediaDiagnostics({
+      requestedWidth: 3840,
+      requestedHeight: 2160,
+      requestedFps: 60,
+      sensor: { width: 1280, height: 720, fps: 30, deviceLabel: "USB Webcam" }
+    });
+    expect(diag.actualSensor).toEqual({
+      width: 1280,
+      height: 720,
+      fps: 30,
+      deviceLabel: "USB Webcam"
+    });
+    expect(diag.output?.upscaledFromSensor).toBe(true);
+    expect(diag.output?.fps).toBe(30);
   });
 
-  it("validates a brand-neutral project schema and rejects empty blocks", () => {
-    const now = new Date().toISOString();
-    const valid = ProjectSchema.safeParse({
-      schemaVersion: 1,
-      id: "proj-demo-01",
-      name: "Demo Open Source",
-      createdAt: now,
-      updatedAt: now,
-      script: {
-        id: "scr-01",
-        title: "Introducción del proyecto",
-        locale: "es",
-        targetWordsPerMinute: 135,
-        updatedAt: now,
-        blocks: [
-          {
-            id: "blk-01",
-            title: "Apertura",
-            paragraphs: ["Bienvenidos a esta demostración abierta."]
-          }
-        ]
-      },
-      recordingConfig: {}
+  it("detects native match without canvas crop or upscaling when sensor equals requested", () => {
+    const diag = buildMediaDiagnostics({
+      requestedWidth: 1920,
+      requestedHeight: 1080,
+      requestedFps: 30,
+      sensor: { width: 1920, height: 1080, fps: 30 }
+    });
+    expect(diag.output?.usesCanvasCrop).toBe(false);
+    expect(diag.output?.upscaledFromSensor).toBe(false);
+  });
+});
+
+describe("@openprompter/core — project & dynamic block operations", () => {
+  it("supports creating, renaming, duplicating, reordering, and deleting blocks safely", () => {
+    let proj = createEmptyProject({ name: "Curso Web", locale: "es" });
+    expect(proj.script.blocks).toHaveLength(1);
+    const firstId = proj.script.blocks[0]?.id ?? "";
+
+    proj = updateScriptBlock(proj, firstId, {
+      title: "1. Bienvenida",
+      paragraphs: ["Hola a todas y todos."],
+      notes: "Sonreír a cámara"
     });
 
-    expect(valid.success).toBe(true);
+    const added = addScriptBlock(proj, {
+      title: "2. Desarrollo",
+      paragraphs: ["Explicación paso a paso."]
+    });
+    proj = added.project;
+    expect(proj.script.blocks).toHaveLength(2);
+
+    const dup = duplicateScriptBlock(proj, added.createdBlock.id);
+    proj = dup.project;
+    expect(proj.script.blocks).toHaveLength(3);
+    expect(dup.duplicatedBlock?.title).toContain("(copia)");
+
+    // Mover segundo bloque hacia arriba
+    proj = moveScriptBlock(proj, added.createdBlock.id, "up");
+    expect(proj.script.blocks[0]?.id).toBe(added.createdBlock.id);
+
+    // Reordenamiento explícito por IDs
+    const reversedIds = [...proj.script.blocks].reverse().map((b) => b.id);
+    proj = reorderScriptBlocksByIds(proj, reversedIds);
+    expect(proj.script.blocks.map((b) => b.id)).toEqual(reversedIds);
+
+    // Eliminar todos los bloques deja siempre 1 bloque limpio
+    for (const b of [...proj.script.blocks]) {
+      proj = removeScriptBlock(proj, b.id);
+    }
+    expect(proj.script.blocks).toHaveLength(1);
+  });
+
+  it("estimates per-block and total project reading duration", () => {
+    const p1 = Array.from({ length: 135 }, () => "palabra").join(" ");
+    const p2 = Array.from({ length: 68 }, () => "palabra").join(" ");
+    const breakdown = estimateProjectDuration(
+      [
+        { id: "b1", title: "Intro", paragraphs: [p1] },
+        { id: "b2", title: "Cierre", paragraphs: [p2] }
+      ],
+      135,
+      0.5
+    );
+    expect(breakdown.blocks[0]?.estimate.estimatedSeconds).toBe(60);
+    expect(breakdown.total.wordCount).toBe(203);
+    expect(breakdown.total.estimatedSeconds).toBeGreaterThan(90);
+    expect(estimateReadingDuration([{ paragraphs: [] }]).estimatedSeconds).toBe(0);
+  });
+
+  it("generates sanitized filenames from project, block, mode, aspect, and timestamp", () => {
+    const filename = buildRecordingFilename({
+      projectName: "Presentación Pública ¡2026!",
+      blockTitle: "2. Demostración Ágil",
+      mode: "video",
+      aspectLabel: "9:16",
+      mimeType: "video/webm;codecs=vp9,opus",
+      date: new Date(2026, 11, 21, 14, 5, 9)
+    });
+    expect(filename).toBe(
+      "presentacion-publica-2026-2-demostracion-agil-video-9x16-20261221-140509.webm"
+    );
+    expect(filename.toLowerCase()).not.toContain("trama");
+  });
+});
+
+describe("@openprompter/core — JSON exchange, Markdown/AI import & security guards", () => {
+  it("roundtrips versioned project JSON exchange envelope seamlessly", () => {
+    const tpl = BUILTIN_TEMPLATES.find((t) => t.id === "pitch-2min-es");
+    if (!tpl) throw new Error("Missing pitch-2min-es template");
+    const original = tpl.build();
+    const json = exportProjectToJson(original);
+    expect(json).toContain(EXCHANGE_FORMAT_ID);
+
+    const imported = importProjectFromJson(json);
+    expect(imported.name).toBe(original.name);
+    expect(imported.script.blocks).toHaveLength(4);
+  });
+
+  it("parses Markdown with frontmatter, headings, and speaker notes from AI assistants", () => {
+    const md = `---
+title: "Demo Open Source"
+locale: en
+wpm: 140
+aspect: 9:16
+mode: video
+---
+
+# Demo Open Source
+
+## 1. Hook
+> Look directly at the front lens
+
+Welcome to our local-first teleprompter workflow.
+
+## 2. Walkthrough
+[Screen: Show offline HTML file]
+
+Double-click the single HTML file to run offline without any server.
+`;
+    const imported = importProjectFromTextOrMarkdown(md);
+    expect(imported.name).toBe("Demo Open Source");
+    expect(imported.script.locale).toBe("en");
+    expect(imported.script.targetWordsPerMinute).toBe(140);
+    expect(imported.recordingConfig.aspect).toBe("9:16");
+    expect(imported.script.blocks).toHaveLength(2);
+    expect(imported.script.blocks[0]?.title).toBe("1. Hook");
+    expect(imported.script.blocks[0]?.notes).toContain("front lens");
+    expect(imported.script.blocks[1]?.notes).toContain("Show offline HTML file");
+
+    const reExportedMd = exportProjectToMarkdown(imported);
+    expect(reExportedMd).toContain("## 1. Hook");
+  });
+
+  it("rejects oversized payloads, corrupt JSON, and verifies zero legacy branding in templates", () => {
+    const huge = "a".repeat(2 * 1024 * 1024 + 32);
+    expect(() => importProjectFromTextOrMarkdown(huge)).toThrowError(ImportValidationError);
+    expect(() => importProjectFromJson("{corrupt")).toThrowError(ImportValidationError);
+
+    for (const tpl of BUILTIN_TEMPLATES) {
+      const built = tpl.build();
+      expect(ProjectSchema.safeParse(built).success).toBe(true);
+      const serialized = JSON.stringify(built);
+      expect(serialized).not.toMatch(/TRAMA|CulturaGO|Stellar/i);
+    }
   });
 });

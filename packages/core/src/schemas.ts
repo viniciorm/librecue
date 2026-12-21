@@ -1,7 +1,13 @@
 import { z } from "zod";
 
+export const EXCHANGE_FORMAT_ID = "openprompter.project.v1" as const;
+export const MAX_IMPORT_BYTES = 2 * 1024 * 1024; // 2 MB
+
 export const SupportedLocaleSchema = z.enum(["es", "en"]);
 export type SupportedLocale = z.infer<typeof SupportedLocaleSchema>;
+
+export const CaptureModeSchema = z.enum(["video", "audio", "silent"]);
+export type CaptureMode = z.infer<typeof CaptureModeSchema>;
 
 export const RecordingModeSchema = z.enum(["video", "audio", "silent", "prompter_only"]);
 export type RecordingMode = z.infer<typeof RecordingModeSchema>;
@@ -31,25 +37,37 @@ export type FrameRatePreset = z.infer<typeof FrameRatePresetSchema>;
 
 export const ScriptBlockSchema = z.object({
   id: z.string().min(1).max(64),
-  title: z.string().min(1).max(160),
-  paragraphs: z.array(z.string().max(10000)).max(500),
-  notes: z.string().max(2000).optional(),
+  title: z.string().trim().min(1).max(160),
+  paragraphs: z.array(z.string().max(15000)).max(500),
+  notes: z.string().max(3000).optional(),
   suggestedMode: RecordingModeSchema.optional()
 });
 export type ScriptBlock = z.infer<typeof ScriptBlockSchema>;
 
 export const ScriptDocumentSchema = z.object({
   id: z.string().min(1).max(64),
-  title: z.string().min(1).max(200),
+  title: z.string().trim().min(1).max(200),
   locale: SupportedLocaleSchema.default("es"),
   targetWordsPerMinute: z.number().int().min(60).max(300).default(135),
   blocks: z.array(ScriptBlockSchema).min(1).max(200),
-  updatedAt: z.string().datetime()
+  updatedAt: z.string()
 });
 export type ScriptDocument = z.infer<typeof ScriptDocumentSchema>;
 
+export const TeleprompterPreferencesSchema = z.object({
+  scrollSpeedPxPerSec: z.number().min(4).max(160).default(28),
+  fontSizePx: z.number().int().min(18).max(84).default(34),
+  lineHeight: z.number().min(1.2).max(2.4).default(1.65),
+  readingWidthPercent: z.number().int().min(45).max(100).default(78),
+  mirrorHorizontal: z.boolean().default(false),
+  mirrorVertical: z.boolean().default(false),
+  showReadingGuide: z.boolean().default(true),
+  continuousBlocks: z.boolean().default(true)
+});
+export type TeleprompterPreferences = z.infer<typeof TeleprompterPreferencesSchema>;
+
 export const RecordingConfigSchema = z.object({
-  mode: RecordingModeSchema.default("video"),
+  mode: CaptureModeSchema.default("video"),
   aspect: AspectRatioPresetSchema.default("16:9"),
   customRatioWidth: z.number().int().min(1).max(100).default(16),
   customRatioHeight: z.number().int().min(1).max(100).default(9),
@@ -58,16 +76,16 @@ export const RecordingConfigSchema = z.object({
   mirrorPreview: z.boolean().default(true),
   autoScrollOnRecord: z.boolean().default(true),
   countdownSeconds: z.number().int().min(0).max(10).default(3),
-  scrollSpeedPxPerSec: z.number().min(4).max(120).default(22),
-  fontSizePx: z.number().int().min(18).max(72).default(32),
+  scrollSpeedPxPerSec: z.number().min(4).max(160).default(28),
+  fontSizePx: z.number().int().min(18).max(84).default(34),
   preferredVideoDeviceId: z.string().max(256).optional(),
   preferredAudioDeviceId: z.string().max(256).optional()
 });
 export type RecordingConfig = z.infer<typeof RecordingConfigSchema>;
 
 /**
- * Distingue explícitamente los parámetros solicitados al navegador
- * respecto de los obtenidos realmente del sensor/dispositivo y del stream de salida.
+ * Distingue explícitamente parámetros solicitados, capacidades reales entregadas
+ * por el sensor físico y parámetros efectivos del contenedor de salida.
  */
 export const MediaStreamDiagnosticsSchema = z.object({
   requested: z.object({
@@ -83,11 +101,13 @@ export const MediaStreamDiagnosticsSchema = z.object({
       deviceLabel: z.string().optional()
     })
     .nullable(),
-  outputCanvas: z
+  output: z
     .object({
       width: z.number().int().nonnegative(),
       height: z.number().int().nonnegative(),
       fps: z.number().nonnegative(),
+      mimeType: z.string().optional(),
+      usesCanvasCrop: z.boolean(),
       upscaledFromSensor: z.boolean()
     })
     .nullable()
@@ -116,11 +136,41 @@ export type RecordingStatus = z.infer<typeof RecordingStatusSchema>;
 export const ProjectSchema = z.object({
   schemaVersion: z.literal(1),
   id: z.string().min(1).max(64),
-  name: z.string().min(1).max(160),
+  name: z.string().trim().min(1).max(160),
   description: z.string().max(1000).optional(),
-  createdAt: z.string().datetime(),
-  updatedAt: z.string().datetime(),
+  createdAt: z.string(),
+  updatedAt: z.string(),
   script: ScriptDocumentSchema,
-  recordingConfig: RecordingConfigSchema
+  teleprompter: TeleprompterPreferencesSchema.default({
+    scrollSpeedPxPerSec: 28,
+    fontSizePx: 34,
+    lineHeight: 1.65,
+    readingWidthPercent: 78,
+    mirrorHorizontal: false,
+    mirrorVertical: false,
+    showReadingGuide: true,
+    continuousBlocks: true
+  }),
+  recordingConfig: RecordingConfigSchema.default({
+    mode: "video",
+    aspect: "16:9",
+    customRatioWidth: 16,
+    customRatioHeight: 9,
+    quality: 1080,
+    fps: 30,
+    mirrorPreview: true,
+    autoScrollOnRecord: true,
+    countdownSeconds: 3,
+    scrollSpeedPxPerSec: 28,
+    fontSizePx: 34
+  })
 });
 export type Project = z.infer<typeof ProjectSchema>;
+
+export const ProjectExchangeEnvelopeSchema = z.object({
+  format: z.literal(EXCHANGE_FORMAT_ID),
+  schemaVersion: z.literal(1),
+  exportedAt: z.string(),
+  project: ProjectSchema
+});
+export type ProjectExchangeEnvelope = z.infer<typeof ProjectExchangeEnvelopeSchema>;
