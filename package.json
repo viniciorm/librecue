@@ -1,0 +1,34 @@
+{
+  "name": "openprompter-monorepo",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Local-first, open-source teleprompter with audio/video recording, standalone single-file HTML distribution, and Model Context Protocol (MCP) integration.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/viniciorm/openprompter.git"
+  },
+  "engines": {
+    "node": ">=22.12.0",
+    "pnpm": ">=10.0.0"
+  },
+  "packageManager": "pnpm@10.28.0",
+  "scripts": {
+    "lint": "biome check .",
+    "format": "biome format --write .",
+    "typecheck": "pnpm -r run typecheck",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "build": "pnpm -r run build",
+    "build:singlefile": "pnpm --filter @openprompter/core build && pnpm --filter @openprompter/web build:singlefile",
+    "check:singlefile": "node scripts/verify-singlefile.mjs",
+    "verify": "pnpm run lint && pnpm run typecheck && pnpm run test && pnpm run build && pnpm run check:singlefile"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.0",
+    "@types/node": "^24.0.0",
+    "typescript": "^7.1.0",
+    "vite": "^8.4.0",
+    "vitest": "^5.1.0"
+  }
+}

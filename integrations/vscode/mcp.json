@@ -1,0 +1,13 @@
+{
+  "servers": {
+    "openprompter": {
+      "type": "stdio",
+      "command": "npx",
+      "args": ["-y", "@openprompter/mcp-server"],
+      "env": {
+        "OPENPROMPTER_BIND_HOST": "127.0.0.1",
+        "OPENPROMPTER_PORT": "43110"
+      }
+    }
+  }
+}

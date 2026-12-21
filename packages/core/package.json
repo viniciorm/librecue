@@ -1,0 +1,22 @@
+{
+  "name": "@openprompter/core",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Core domain models, Zod schemas, aspect-ratio/crop geometry, and reading duration estimator for OpenPrompter.",
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "default": "./src/index.ts"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json --noEmit",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "zod": "^4.0.0"
+  }
+}

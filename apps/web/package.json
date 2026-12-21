@@ -1,0 +1,23 @@
+{
+  "name": "@openprompter/web",
+  "version": "0.1.0",
+  "private": true,
+  "description": "OpenPrompter web application and standalone single-file HTML builder.",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "pnpm run build:web && pnpm run build:singlefile",
+    "build:web": "vite build --mode web",
+    "build:singlefile": "vite build --mode singlefile",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@openprompter/core": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "vite": "^8.0.0",
+    "vite-plugin-singlefile": "^2.3.0"
+  }
+}

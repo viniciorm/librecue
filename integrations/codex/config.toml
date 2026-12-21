@@ -1,0 +1,8 @@
+# Ejemplo para ~/.codex/config.toml o .codex/config.toml (Fase 2)
+[mcp_servers.openprompter]
+command = "npx"
+args = ["-y", "@openprompter/mcp-server"]
+
+[mcp_servers.openprompter.env]
+OPENPROMPTER_BIND_HOST = "127.0.0.1"
+OPENPROMPTER_PORT = "43110"

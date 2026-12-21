@@ -1,0 +1,85 @@
+# Registro de Decisiones Técnicas (ADR) — OpenPrompter
+
+## ADR-001: Evaluación del nombre «OpenPrompter» y creación de repositorio privado provisional
+
+- **Fecha:** 2026-12-21
+- **Estado:** Aceptada provisionalmente para Fase 0 (Pendiente de decisión final de marca antes de publicación en Fase 4)
+- **Contexto:** Se propuso el nombre provisional `OpenPrompter` y el repositorio `https://github.com/viniciorm/openprompter`. Se auditó disponibilidad en GitHub, npm y DNS/tiendas de aplicaciones.
+- **Hallazgos verificados:**
+  - **Disponible:** `github.com/viniciorm/openprompter`, paquete npm `openprompter`, scope/paquetes `openprompter-mcp` / `@openprompter/*`, y dominios DNS `openprompter.org`, `openprompter.dev` y `openprompter.io` (sin registros DNS activos).
+  - **Colisiones de ecosistema detectadas:**
+    1. **Open Prompter (`openprompter.app` / `lelanddutcher/open-prompter`, MIT, App Store iOS/macOS):** Aplicación nativa para ecosistema Apple con lectura Markdown, seguimiento por voz y grabación con cámara.
+    2. **OpenPrompter (`openprompter.com`):** Base de datos web de prompts para IA.
+    3. **OpenPromptr (`trsdn/OpenPromptr`):** Utilidad macOS para espejado de monitores físicos de teleprompter.
+    4. Doce repositorios menores en GitHub (0–1 estrellas) con variantes del nombre `OpenPrompter`, ninguno con integración MCP.
+- **Decisión:** Crear el repositorio **privado** `viniciorm/openprompter` para desarrollar las Fases 0–3 sin bloqueo técnico, dado que tanto el repositorio personal como el nombre en npm están libres y GitHub permite renombrar repositorios privados sin fricción antes del lanzamiento público. Presentar a Vinicio y ChatGPT las opciones de mantener `OpenPrompter` (bajo `openprompter.org` / `.dev`) o adoptar un nombre sin colisión comercial en Apple App Store (p. ej. `PromptStage`, `LibreCue` o `ScriptStage`, todos libres en npm y `.dev`).
+
+---
+
+## ADR-002: Compilación unificada para Aplicación Web y Archivo Único `openprompter.html`
+
+- **Fecha:** 2026-12-21
+- **Estado:** Aceptada
+- **Contexto:** El producto exige una versión descargable en un único archivo `openprompter.html` 100 % autónoma (sin CDNs, sin servidores, compartible por correo o WhatsApp) además de la aplicación web pública, evitando mantener dos bases de código divergentes.
+- **Alternativas evaluadas:**
+  1. *Dos implementaciones separadas (Vanilla HTML manual + SPA React/Next.js):* Descartada por alto riesgo de divergencia funcional y doble costo de mantenimiento.
+  2. *Next.js / Astro con exportación estática:* Descartada porque su sistema de hidratación y división de rutas no está diseñado para empaquetarse limpiamente en un único archivo HTML ejecutable vía `file://`.
+  3. *Vite + `vite-plugin-singlefile` desde un único proyecto TypeScript (`apps/web`):* Permite generar tanto `dist/web/` (modular) como `dist/standalone/openprompter.html` (todo el JS, CSS, iconos SVG e i18n incrustados inline) con verificación automatizada en CI (`scripts/verify-singlefile.mjs`).
+- **Decisión:** Adoptar **Vite + `vite-plugin-singlefile`** con doble modo de compilación (`--mode web` y `--mode singlefile`) y validación obligatoria en GitHub Actions.
+
+---
+
+## ADR-003: Minimalismo en la capa de interfaz de usuario
+
+- **Fecha:** 2026-12-21
+- **Estado:** Aceptada
+- **Contexto:** Todo byte del runtime de UI se incrusta dentro de `openprompter.html`. Frameworks pesados incrementan innecesariamente el archivo descargable y la complejidad.
+- **Decisión:** Mantener `@openprompter/core` libre de cualquier framework de UI y construir `apps/web` con TypeScript modular + CSS nativo (Custom Properties, sin Tailwind/CDN), utilizando manipulación DOM tipada o Preact (~4 KB) únicamente si la gestión declarativa de listas dinámicas de bloques aporta simplicidad neta en Fase 1, manteniendo el tamaño total de `openprompter.html` por debajo de 150 KB.
+
+---
+
+## ADR-004: Adopción del SDK oficial modular de MCP v2 (`@modelcontextprotocol/server`)
+
+- **Fecha:** 2026-12-21
+- **Estado:** Aceptada
+- **Contexto:** El ecosistema TypeScript de Model Context Protocol evolucionó desde el paquete monolítico `@modelcontextprotocol/sdk` (rama v1.x, actualmente en mantenimiento) hacia paquetes modulares v2 (`@modelcontextprotocol/server` v2.6.0 y `@modelcontextprotocol/core` v2.6.0).
+- **Decisión:** Utilizar `@modelcontextprotocol/server` (`^2.6.0`) junto con `zod` (`^4.0.0`), priorizando `stdio` como transporte predeterminado y evaluando Streamable HTTP exclusivamente sobre loopback autenticado (`127.0.0.1`).
+
+---
+
+## ADR-005: Sincronización de estado real entre MCP y Navegador mediante Puente Loopback (`127.0.0.1`)
+
+- **Fecha:** 2026-12-21
+- **Estado:** Aceptada
+- **Contexto:** El servidor MCP (`stdio` en Node.js) y la aplicación web (sandbox del navegador) no comparten memoria ni acceso directo a `IndexedDB`.
+- **Alternativas evaluadas:**
+  1. *Herramientas MCP con estado simulado o aislado de la web:* Rechazada expresamente por los requisitos del proyecto.
+  2. *File System Access API manual en cada sesión:* Rechazada por soporte incompleto en Firefox/Safari y fricción constante de permisos manuales.
+  3. *Almacén local canónico (`~/.openprompter/`) + Puente HTTP/WebSocket local en `127.0.0.1` embebido en `@openprompter/mcp-server` que sirve la misma UI web en el mismo origen:* Permite operar tanto con el navegador cerrado como sincronizar cambios bidireccionales en vivo con el navegador abierto, en un Contexto Seguro (`http://127.0.0.1`) compatible con cámara/micrófono en todos los navegadores.
+- **Decisión:** Implementar la alternativa 3 en Fase 2, protegida con validación estricta de `Host`, `Origin`, token efímero de 256 bits y elección Líder/Proxy para soportar múltiples clientes MCP simultáneos.
+
+---
+
+## ADR-006: Frontera inquebrantable de autorización humana para Cámara y Micrófono
+
+- **Fecha:** 2026-12-21
+- **Estado:** Aceptada
+- **Decisión:** Ninguna herramienta MCP ni evento de red podrá activar `getUserMedia` ni iniciar `MediaRecorder`. El encendido de cámara/micrófono y el inicio de grabación requerirán siempre un evento de interfaz con `event.isTrusted === true` ejecutado por la persona usuaria.
+
+---
+
+## ADR-007: Persistencia resiliente en cascada y protección contra pérdida de grabaciones
+
+- **Fecha:** 2026-12-21
+- **Estado:** Aceptada
+- **Decisión:**
+  1. Implementar un adaptador de almacenamiento con degradación elegante (`IndexedDB` → `localStorage` → `Memoria + exportación JSON asistida`) para garantizar funcionamiento incluso bajo restricciones estrictas de `file://`.
+  2. Persistir fragmentos (`chunks`) de `MediaRecorder` incrementalmente en `IndexedDB` cuando esté disponible en Fase 1, evitando pérdidas por agotamiento de RAM en tomas largas y permitiendo recuperación tras cierres accidentales.
+
+---
+
+## ADR-008: Portabilidad de Agent Skills bajo especificación abierta `agentskills.io`
+
+- **Fecha:** 2026-12-21
+- **Estado:** Aceptada
+- **Decisión:** Estructurar `skills/openprompter/SKILL.md` siguiendo el estándar abierto `agentskills.io` (frontmatter YAML con `name`, `description`, `license`, `compatibility`, `metadata`), compatible de forma nativa con Google Antigravity, Claude Code, OpenAI Codex y asistentes compatibles, funcionando tanto con el servidor MCP como sin él (generación de guiones JSON/Markdown listos para importar en `openprompter.html`).

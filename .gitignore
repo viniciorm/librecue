@@ -1,0 +1,39 @@
+# Referencia local original (NUNCA publicar guiones de TRAMA/CulturaGO)
+CulturaGO-Teleprompter-D1.html
+local-reference/
+*.trama.*
+
+# Dependencias
+node_modules/
+.pnpm-store/
+
+# Salidas de compilación y artefactos generados
+dist/
+build/
+out/
+coverage/
+*.tsbuildinfo
+
+# Datos locales de desarrollo y sesiones MCP
+.openprompter/
+*.lock.json
+
+# Entorno y secretos
+.env
+.env.*
+!.env.example
+
+# Sistema operativo e IDEs
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json
+!.vscode/mcp.example.json
+
+# Logs y reportes temporales
+*.log
+npm-debug.log*
+pnpm-debug.log*
+playwright-report/
+test-results/

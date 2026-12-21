@@ -1,0 +1,23 @@
+{
+  "name": "@openprompter/mcp-server",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Model Context Protocol (MCP) server and local loopback state bridge for OpenPrompter.",
+  "license": "MIT",
+  "type": "module",
+  "bin": {
+    "openprompter-mcp": "./dist/index.js"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/server": "^2.6.0",
+    "@openprompter/core": "workspace:*",
+    "zod": "^4.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0"
+  }
+}

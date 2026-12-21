@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "tpl-pitch-2min-es",
+  "name": "Plantilla · Pitch de Producto (2 minutos)",
+  "description": "Estructura genérica en 4 bloques para presentaciones de proyectos open source, startups o hackatones.",
+  "createdAt": "2026-12-21T00:00:00.000Z",
+  "updatedAt": "2026-12-21T00:00:00.000Z",
+  "script": {
+    "id": "scr-pitch-2min-es",
+    "title": "Pitch de Producto en 4 Escenas",
+    "locale": "es",
+    "targetWordsPerMinute": 135,
+    "updatedAt": "2026-12-21T00:00:00.000Z",
+    "blocks": [
+      {
+        "id": "blk-01-apertura",
+        "title": "1. Apertura y problema",
+        "suggestedMode": "video",
+        "paragraphs": [
+          "Hola, soy [tu nombre] y hoy quiero mostrarte cómo resolvemos un problema que afecta a miles de personas cada día.",
+          "Cuando intentamos [describir tarea cotidiana], perdemos tiempo y energía en herramientas complicadas o costosas."
+        ]
+      },
+      {
+        "id": "blk-02-historia",
+        "title": "2. Caso real",
+        "suggestedMode": "audio",
+        "paragraphs": [
+          "Imagina a una creadora o desarrollador independiente que necesita comunicar su proyecto con claridad.",
+          "Solo quiere escribir su idea, mirar a la cámara con naturalidad y compartir su mensaje sin fricción técnica."
+        ]
+      },
+      {
+        "id": "blk-03-demo",
+        "title": "3. Demostración de la solución",
+        "suggestedMode": "audio",
+        "paragraphs": [
+          "Por eso creamos [nombre de tu proyecto]: una solución directa, accesible y centrada en las personas.",
+          "En tres pasos puedes preparar tu flujo, validar el resultado en tiempo real y conservar el control completo de tus datos."
+        ]
+      },
+      {
+        "id": "blk-04-cierre",
+        "title": "4. Impacto y cierre",
+        "suggestedMode": "video",
+        "paragraphs": [
+          "Empezamos con este caso de uso, pero nuestra arquitectura abierta permite que cualquier comunidad la adapte a sus propias necesidades.",
+          "Te invitamos a probarlo y construir con nosotros. Muchas gracias."
+        ]
+      }
+    ]
+  },
+  "recordingConfig": {
+    "mode": "video",
+    "aspect": "16:9",
+    "customRatioWidth": 16,
+    "customRatioHeight": 9,
+    "quality": 1080,
+    "fps": 30,
+    "mirrorPreview": true,
+    "autoScrollOnRecord": true,
+    "countdownSeconds": 3,
+    "scrollSpeedPxPerSec": 22,
+    "fontSizePx": 32
+  }
+}

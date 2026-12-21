@@ -1,0 +1,52 @@
+name: CI
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main, develop]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Lint, Typecheck, Test & Standalone HTML Verification
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Lint and format check
+        run: pnpm run lint
+
+      - name: Typecheck packages and apps
+        run: pnpm run typecheck
+
+      - name: Run unit tests
+        run: pnpm run test
+
+      - name: Build modular web app, MCP server, and standalone HTML
+        run: pnpm run build
+
+      - name: Verify standalone single-file HTML (offline & zero-CDN check)
+        run: pnpm run check:singlefile
+
+      - name: Upload standalone openprompter.html artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: openprompter-standalone-html
+          path: apps/web/dist/standalone/openprompter.html
+          if-no-files-found: error
