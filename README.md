@@ -1,9 +1,9 @@
-# OpenPrompter *(Nombre provisional — Fase 1)*
+# OpenPrompter *(Nombre provisional — Fase 2)*
 
-Teleprompter moderno, gratuito, **local-first** y **open source** con grabación integrada de audio y video, distribución universal mediante un único archivo HTML autónomo sin conexión (`openprompter.html`) e integración futura mediante **Model Context Protocol (MCP)** y **Agent Skills**.
+Teleprompter moderno, gratuito, **local-first** y **open source** con grabación integrada de audio y video, distribución universal mediante un único archivo HTML autónomo sin conexión (`openprompter.html`) e integración real mediante **Model Context Protocol (MCP)** y **Agent Skills**.
 
-> **Estado actual:** **Fase 1 implementada y verificada** en la rama `feat/phase-1-teleprompter` (Teleprompter genérico completo, gestión de proyectos/bloques, grabación con diagnóstico honesto de sensor real vs. solicitado, recuperación verificada de tomas interrumpidas y archivo autónomo `openprompter.html`).
-> Consulta [`docs/PROJECT_STATUS.md`](./docs/PROJECT_STATUS.md) para ver la matriz detallada de pruebas y compatibilidad.
+> **Estado actual:** **Fase 1 fusionada en `main` (`v0.1.0`) y Fase 2 implementada y verificada** en la rama `feat/phase-2-mcp` (`UX-003` lectura continua sin interrupciones, servidor `@openprompter/mcp-server` con 17 herramientas conectadas al estado real vía puente `127.0.0.1`, soporte multi-cliente Líder/Proxy, Agent Skill v0.2.0 y archivo autónomo `openprompter.html` independiente de MCP).
+> Consulta [`docs/PROJECT_STATUS.md`](./docs/PROJECT_STATUS.md) para ver la matriz detallada de pruebas, seguridad e integraciones verificadas vs. documentadas.
 
 ---
 
@@ -11,7 +11,7 @@ Teleprompter moderno, gratuito, **local-first** y **open source** con grabación
 
 - **Proyectos y guiones dinámicos:** Crea proyectos desde cero o desde plantillas genéricas (ES/EN); añade, renombra, duplica, elimina y reordena bloques; estimación de duración oral (`MM:SS`) por bloque y total según `WPM` configurable.
 - **Intercambio universal y flujo con cualquier IA (sin MCP):** Importa/exporta proyectos completos en JSON versionado (`openprompter.project.v1`), importa archivos `.md` / `.txt` o pega directamente la salida en Markdown/JSON generada por cualquier asistente de IA (ver [`docs/EXCHANGE_FORMAT.md`](./docs/EXCHANGE_FORMAT.md)).
-- **Teleprompter ergonómico con modos de lectura adaptativos (`UX-002`):** Seis distribuciones independientes del modo de captura (`Automático`, `Estándar`, `Notebook` al ras de la cámara a `< 20 px` del borde superior, `Celular` vertical/horizontal con áreas seguras, `Escritorio` para cámaras externas y `Teleprompter físico` con espejo H/V y controles ocultables); desplazamiento suave por delta de tiempo (0 % CPU en pausa), ajuste manual sin saltos, pantalla completa persistente, atajos de teclado, `Screen Wake Lock` y **Modo Solo Teleprompter** sin solicitar permisos multimedia.
+- **Teleprompter ergonómico con modos de lectura adaptativos (`UX-002`) y discurso continuo (`UX-003`):** Seis distribuciones independientes del modo de captura (`Automático`, `Estándar`, `Notebook` al ras de la cámara a `< 20 px` del borde superior, `Celular` vertical/horizontal con áreas seguras, `Escritorio` para cámaras externas y `Teleprompter físico` con espejo H/V y controles ocultables); ocultación por defecto de títulos de bloques y notas escénicas durante la lectura (`0 px` ocupados) con activación opcional en vivo sin perder la posición lógica; desplazamiento suave por delta de tiempo (0 % CPU en pausa), pantalla completa persistente, atajos de teclado, `Screen Wake Lock` y **Modo Solo Teleprompter** sin solicitar permisos multimedia.
 - **Grabación transparente y segura:** Modos `Video + audio`, `Solo audio` y `Solo video`; relaciones `16:9`, `9:16`, `4:3`, `3:4`, `1:1`, `21:9` y `Personalizado` con recorte central sin deformación; selección de cámara y micrófono; vúmetro de actividad de micrófono en vivo; **diagnóstico real (`Solicitado` vs. `Sensor físico real` vs. `Salida efectiva`)** sin ocultar reescalados; volcado incremental a `IndexedDB` con verificación de reproducibilidad tras interrupciones y protección contra pérdida de tomas no confirmadas como guardadas.
 - **Bilingüe y accesible:** Español e inglés con preferencia persistente, navegación por teclado y diseño adaptable a celulares y escritorio.
 
@@ -20,9 +20,9 @@ Teleprompter moderno, gratuito, **local-first** y **open source** con grabación
 ## Cuatro Modalidades de Acceso (Base de Código Única)
 
 1. **Aplicación Web (`apps/web/dist/web/`):** Desplegable en cualquier servidor estático sin backend, sin cuentas ni claves API.
-2. **Archivo HTML Autónomo (`apps/web/dist/standalone/openprompter.html`):** Un único archivo autocontenido (~238 KB / ~64 KB gzip) con todo el HTML, CSS y JavaScript incrustados, cero CDNs y ejecución 100 % offline mediante `file://`, descargable directamente desde la propia interfaz web.
-3. **Agent Skill Portable (`skills/openprompter/SKILL.md`):** Operativa desde Fase 1 mediante el formato de intercambio `openprompter.project.v1` y Markdown estructurado.
-4. **Servidor MCP (`@openprompter/mcp-server`):** Planificado para la **Fase 2** (actualmente solo contratos arquitectónicos de Fase 0).
+2. **Archivo HTML Autónomo (`apps/web/dist/standalone/openprompter.html`):** Un único archivo autocontenido (~247 KB / ~66.5 KB gzip) con todo el HTML, CSS y JavaScript incrustados, cero CDNs, cero conexiones automáticas de red y ejecución 100 % offline mediante `file://`, descargable directamente desde la propia interfaz web.
+3. **Servidor MCP Opcional (`packages/mcp-server/`):** Servidor `stdio` oficial (`@modelcontextprotocol/server` v2.6) con 17 herramientas validadas, almacén local canónico (`~/.openprompter/projects/*.json`) operativo incluso con el navegador cerrado y puente loopback autenticado (`127.0.0.1:43110`) para sincronización bidireccional en tiempo real (ver [`integrations/README.md`](./integrations/README.md)).
+4. **Agent Skill Portable (`skills/openprompter/SKILL.md`):** Estándar abierto `agentskills.io` (autodescubierta en Antigravity vía `.agents/skills.json`), útil tanto junto al servidor MCP como sin él (generando archivos JSON/Markdown listos para pegar en `openprompter.html`).
 
 ---
 

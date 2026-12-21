@@ -53,25 +53,29 @@ sequenceDiagram
 
 ---
 
-## 4. Catálogo Inicial de Herramientas MCP (Fase 2)
+## 4. Catálogo Implementado de Herramientas MCP (Fase 2 — 17 Herramientas)
 
-Todas las entradas y salidas se validan mediante esquemas `zod` compartidos desde `@openprompter/core`:
+Todas las entradas y salidas se validan en tiempo de compilación y ejecución mediante esquemas `zod` compartidos desde `@openprompter/core` (`packages/mcp-server/src/server.ts`):
 
-| Herramienta | Entrada principal | Salida | Efectos secundarios |
+| Herramienta | Entrada principal | Salida estructurada | Efectos secundarios |
 | :--- | :--- | :--- | :--- |
-| `create_project` | `name`, `description?`, `locale?`, `templateId?` | `Project` creado | Crea `<id>.json` en almacén local y notifica UI conectada. |
-| `list_projects` | `limit?`, `cursor?` | Lista resumida (`id`, `name`, `updatedAt`, `blockCount`, `estimatedSeconds`) | Solo lectura. |
-| `get_project` | `projectId` | `Project` completo | Solo lectura. |
-| `create_script` | `projectId`, `title`, `blocks`, `targetWordsPerMinute?` | `ScriptDocument` | Reemplaza/inicializa el guion del proyecto y sincroniza UI. |
-| `get_script` | `projectId` | `ScriptDocument` + estimación de duración | Solo lectura. |
-| `update_script` | `projectId`, `title?`, `targetWordsPerMinute?`, `blocks?` | `ScriptDocument` actualizado | Persiste cambios de guion y actualiza teleprompter activo. |
-| `add_script_block` | `projectId`, `title`, `paragraphs`, `index?`, `notes?`, `suggestedMode?` | `ScriptBlock` insertado + orden resultante | Inserta bloque en la posición indicada y sincroniza UI. |
-| `reorder_script_blocks` | `projectId`, `blockIds` (permutación exacta) | Nuevo orden de bloques | Reordena bloques validando integridad de IDs. |
-| `estimate_duration` | `projectId` o `text`/`blocks`, `wordsPerMinute?` | `DurationEstimate` (`wordCount`, `estimatedSeconds`, `formattedTime` por bloque y total) | Solo lectura / cálculo puro. |
-| `configure_recording` | `projectId`, `RecordingConfig` parcial (`mode`, `aspect`, `quality`, `fps`, `countdownSeconds`, `mirrorPreview`, `autoScrollOnRecord`) y `TeleprompterPreferences` parcial (`layoutMode`, `scrollSpeedPxPerSec`, `fontSizePx`, `readingWidthPercent`, `guideTopPercent`, `horizontalAlign`, `verticalOffsetPx`, `previewPosition`, `showPreview`, `compactReadingMode`, `mirrorHorizontal`, `mirrorVertical`) | Configuración resultante + dimensiones pares calculadas | Actualiza configuración de lectura y captura sugerida en proyecto y UI (**nunca activa cámara/micrófono**; cambios de captura bloqueados si `state === "recording"`, mientras que los ajustes de lectura pueden aplicarse en vivo). |
-| `get_recording_config` | `projectId` | `RecordingConfig` + `TeleprompterPreferences` actual + dimensiones calculadas | Solo lectura. |
-| `open_teleprompter` | `projectId`, `blockId?`, `layoutMode?`, `readOnlyMode?`, `fullscreenHint?` | URL local abierta y estado de conexión del navegador | Abre o enfoca la vista del proyecto en el navegador local (`http://127.0.0.1:<port>`). **No activa cámara ni inicia grabación.** |
-| `get_recording_status` | `projectId?` | `RecordingStatus` (`state`, `elapsedSeconds`, `bridgeConnected`, `diagnostics` real vs solicitado) | Solo lectura. |
+| `create_project` | `name`, `description?`, `locale?`, `templateId?`, `targetWordsPerMinute?`, `layoutMode?` | `Project` creado + resumen | Crea `<projectId>.json` atómicamente en `~/.openprompter/projects/` y sincroniza pestañas conectadas. |
+| `list_projects` | `limit?`, `cursor?` | `projects[]` (`id`, `name`, `blockCount`, `wordCount`, `formattedDuration`, `layoutMode`, `captureMode`, `aspect`), `totalCount`, `nextCursor` | Solo lectura. |
+| `get_project` | `projectId` | `Project` completo + desglose `duration` | Solo lectura. |
+| `create_script` | `projectId`, `title?`, `locale?`, `targetWordsPerMinute?`, `blocks[]`, `expectedUpdatedAt?` | `ScriptDocument` + `duration` por bloque y total | Persiste guion atómicamente y actualiza UI en vivo. |
+| `get_script` | `projectId` | `ScriptDocument` + `duration` | Solo lectura. |
+| `update_script` | `projectId`, `name?`, `description?`, `locale?`, `targetWordsPerMinute?`, `blockUpdate?`, `blocks?`, `expectedUpdatedAt?` | `ScriptDocument` actualizado + `duration` | Persiste cambios con detección de conflictos `CONFLICT` y sincroniza UI. |
+| `add_script_block` | `projectId`, `title?`, `paragraphs?` / `text?`, `notes?`, `suggestedMode?`, `insertAfterBlockId?`, `index?`, `expectedUpdatedAt?` | `createdBlock`, `blockOrderIds`, `duration` | Inserta bloque en la posición solicitada y sincroniza UI. |
+| `reorder_script_blocks` | `projectId`, `blockIds[]` (permutación exacta), `expectedUpdatedAt?` | Nuevo `blockOrder` | Reordena bloques validando integridad de IDs. |
+| `estimate_duration` | `projectId?` o `blocks?` o `text?`, `wordsPerMinute?` | `DurationBreakdown` (`wordCount`, `estimatedSeconds`, `formattedTime`) | Solo lectura / cálculo puro (excluye títulos y notas escénicas según `UX-003`). |
+| `list_layout_profiles` | `{}` | Los 6 modos (`auto`, `standard`, `notebook`, `mobile`, `desktop`, `hardware`) + perfiles predeterminados | Solo lectura. |
+| `configure_teleprompter` | `projectId`, `layoutMode?`, `scrollSpeedPxPerSec?`, `fontSizePx?`, `lineHeight?`, `readingWidthPercent?`, `horizontalAlign?`, `horizontalOffsetPercent?`, `verticalOffsetPx?`, `guideTopPercent?`, `compactReadingMode?`, `mirrorHorizontal?`, `mirrorVertical?`, `showReadingGuide?`, `showPreview?`, `previewPosition?`, `showBlockTitles?`, `showBlockNotes?`, `continuousBlocks?` | `TeleprompterPreferences` actualizadas | Actualiza distribución y preferencias de lectura en disco y en vivo en el navegador sin interrumpir `MediaRecorder`. |
+| `get_teleprompter_config` | `projectId` | `TeleprompterPreferences` actuales | Solo lectura. |
+| `configure_recording` | `projectId`, `mode?` (`video` \| `audio` \| `silent` \| `prompter_only`), `aspect?`, `quality?`, `fps?`, `countdownSeconds?`, `mirrorPreview?`, `autoScrollOnRecord?` | `RecordingConfig` + `targetDimensions` (`width × height`) + `requiresUserAuthorizationInUi: true` | Actualiza parámetros sugeridos de captura (**rechaza cambios con `CONFLICT` si `state === "recording"` y jamás activa hardware**). |
+| `get_recording_config` | `projectId` | `RecordingConfig` + `targetDimensions` | Solo lectura. |
+| `open_teleprompter` | `projectId`, `blockId?`, `view?` (`studio` \| `prompter` \| `editor`), `openBrowser?` | `localUrl`, `browserLaunched`, `deliveredToConnectedTabs`, `requiresUserGestureForMedia: true` | Enfoca pestaña conectada por WebSocket o abre `http://127.0.0.1:<port>/?project=<id>&view=<view>#bridgeToken=<token>`. **No activa cámara ni micrófono.** |
+| `get_recording_status` | `projectId?` | `ExtendedRecordingStatus` (`state`, `elapsedSeconds`, `bridgeConnected`, `connectedBrowserClients`, `bridgeRole`, `diagnostics`) | Solo lectura. |
+| `export_project` | `projectId`, `format?` (`json` \| `markdown`) | `suggestedFilename`, `content` serializado | Solo lectura (sin escribir rutas arbitrarias en disco). |
 
 ### Parámetros de Sesión Preparados en `@openprompter/core` (`UX-002`)
 

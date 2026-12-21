@@ -81,6 +81,8 @@ export function createEmptyProject(params?: {
       previewPosition: "top-left",
       preferFullscreen: false,
       hideFloatingChrome: false,
+      showBlockTitles: false,
+      showBlockNotes: false,
       continuousBlocks: true
     },
     recordingConfig: {

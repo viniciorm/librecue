@@ -79,6 +79,8 @@ export const TeleprompterPreferencesSchema = z.object({
   previewPosition: PreviewPositionSchema.default("top-left"),
   preferFullscreen: z.boolean().default(false),
   hideFloatingChrome: z.boolean().default(false),
+  showBlockTitles: z.boolean().default(false),
+  showBlockNotes: z.boolean().default(false),
   continuousBlocks: z.boolean().default(true)
 });
 export type TeleprompterPreferences = z.infer<typeof TeleprompterPreferencesSchema>;
@@ -177,6 +179,8 @@ export const ProjectSchema = z.object({
     previewPosition: "top-left",
     preferFullscreen: false,
     hideFloatingChrome: false,
+    showBlockTitles: false,
+    showBlockNotes: false,
     continuousBlocks: true
   }),
   recordingConfig: RecordingConfigSchema.default({

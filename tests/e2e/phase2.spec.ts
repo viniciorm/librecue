@@ -1,0 +1,381 @@
+import { spawn } from "node:child_process";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
+import { expect, test } from "@playwright/test";
+
+const standaloneHtmlPath = resolve(
+  import.meta.dirname,
+  "../../apps/web/dist/standalone/openprompter.html"
+);
+const standaloneFileUrl = pathToFileURL(standaloneHtmlPath).href;
+const mcpServerEntryPath = resolve(import.meta.dirname, "../../packages/mcp-server/dist/index.js");
+
+class SpawnedStdioMcpDriver {
+  private readonly child;
+  private readonly stdoutLines: string[] = [];
+  private stderrLog = "";
+  private nextId = 1;
+
+  constructor(dataDir: string) {
+    this.child = spawn(process.execPath, [mcpServerEntryPath], {
+      env: {
+        ...process.env,
+        OPENPROMPTER_DATA_DIR: dataDir,
+        OPENPROMPTER_PORT: "0"
+      },
+      stdio: ["pipe", "pipe", "pipe"]
+    });
+
+    let buf = "";
+    this.child.stdout.setEncoding("utf8");
+    this.child.stdout.on("data", (chunk: string) => {
+      buf += chunk;
+      let idx = buf.indexOf("\n");
+      while (idx >= 0) {
+        const line = buf.slice(0, idx).trim();
+        buf = buf.slice(idx + 1);
+        if (line) this.stdoutLines.push(line);
+        idx = buf.indexOf("\n");
+      }
+    });
+
+    this.child.stderr.setEncoding("utf8");
+    this.child.stderr.on("data", (chunk: string) => {
+      this.stderrLog += chunk;
+    });
+  }
+
+  async init(): Promise<void> {
+    await this.rpc("initialize", {
+      protocolVersion: "2025-03-26",
+      capabilities: {},
+      clientInfo: { name: "playwright-mcp-e2e", version: "1.0.0" }
+    });
+    this.child.stdin.write(
+      `${JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" })}\n`
+    );
+  }
+
+  rpc<T = Record<string, unknown>>(
+    method: string,
+    params: Record<string, unknown> = {},
+    timeoutMs = 8000
+  ): Promise<T> {
+    const id = this.nextId++;
+    this.child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id, method, params })}\n`);
+
+    return new Promise<T>((res, rej) => {
+      const start = Date.now();
+      const timer = setInterval(() => {
+        for (const line of this.stdoutLines) {
+          const parsed = JSON.parse(line) as {
+            id?: number;
+            result?: T;
+            error?: { code: number; message: string };
+          };
+          if (parsed.id === id) {
+            clearInterval(timer);
+            if (parsed.error) {
+              rej(new Error(`MCP RPC Error ${parsed.error.code}: ${parsed.error.message}`));
+            } else {
+              res(parsed.result as T);
+            }
+            return;
+          }
+        }
+        if (Date.now() - start > timeoutMs) {
+          clearInterval(timer);
+          rej(new Error(`MCP stdio timeout (${method}). stderr=${this.stderrLog}`));
+        }
+      }, 25);
+    });
+  }
+
+  async callTool<T = Record<string, unknown>>(
+    name: string,
+    args: Record<string, unknown> = {}
+  ): Promise<T> {
+    const res = await this.rpc<{
+      isError?: boolean;
+      structuredContent?: T;
+      content?: Array<{ text?: string }>;
+    }>("tools/call", { name, arguments: args });
+    if (res.isError) {
+      throw new Error(`Tool ${name} returned error: ${res.content?.[0]?.text ?? "unknown"}`);
+    }
+    return res.structuredContent as T;
+  }
+
+  close(): void {
+    try {
+      this.child.stdin.end();
+      this.child.kill();
+    } catch {
+      // Ignorar
+    }
+  }
+}
+
+test.describe("UX-003 — Continuous Uninterrupted Reading (Titles & Stage Notes Hidden by Default, 0px Space, Live Toggle)", () => {
+  test("hides block titles & stage notes by default (0px vertical space), preserves them in editor, toggles them live without losing logical reading position, and persists preferences", async ({
+    page
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await page.goto("/");
+
+    // 1. Verificar que títulos y notas escénicas siguen presentes y editables en el Editor de guion
+    await expect(page.getByTestId("script-block-card").first()).toBeVisible();
+    await page.getByTestId("block-title-input").first().fill("1. Escena Inicial con Nota");
+    await page
+      .getByTestId("script-block-card")
+      .first()
+      .locator('input[type="text"]')
+      .nth(1)
+      .fill("Mirar fijo a la lente superior sin bajar la vista");
+
+    const multiParagraphs = Array.from(
+      { length: 14 },
+      (_, i) => `Párrafo hablado continuo número ${i + 1} con separación natural de discurso.`
+    ).join("\n\n");
+    await page.getByTestId("block-textarea").first().fill(multiParagraphs);
+
+    // 2. Ir a Solo Teleprompter: por defecto NO existen divisores de título ni notas escénicas en el DOM (0 px ocupados)
+    await page.getByTestId("tab-prompter").click();
+    await expect(page.locator(".prompter-block-divider")).toHaveCount(0);
+    await expect(page.locator(".prompter-cue")).toHaveCount(0);
+
+    // Verificar ritmo natural entre párrafos consecutivos incluso en la frontera entre el bloque 1 y el bloque 2
+    const naturalGapCheck = await page.evaluate(() => {
+      const paras = Array.from(document.querySelectorAll<HTMLElement>(".prompter-paragraph"));
+      const p13 = paras[13]; // Último párrafo del bloque 1
+      const p14 = paras[14]; // Primer párrafo del bloque 2
+      if (!p13 || !p14) return null;
+      return Math.round(p14.getBoundingClientRect().top - p13.getBoundingClientRect().bottom);
+    });
+    expect(naturalGapCheck).not.toBeNull();
+    expect(naturalGapCheck ?? 999).toBeGreaterThanOrEqual(16);
+    expect(naturalGapCheck ?? 999).toBeLessThanOrEqual(48);
+
+    // 3. Desplazar al párrafo 10, activar títulos y notas en vivo y comprobar que no se pierde la posición lógica del párrafo 10
+    const targetParaKey = await page.evaluate(() => {
+      const scroller = document.querySelector('[data-testid="prompter-scroller"]') as HTMLElement;
+      const p10 = scroller.querySelectorAll<HTMLElement>("[data-para-key]")[10];
+      if (!p10) return null;
+      scroller.scrollTop = p10.offsetTop - 16;
+      scroller.dispatchEvent(new Event("scroll"));
+      return p10.dataset.paraKey ?? null;
+    });
+    expect(targetParaKey).not.toBeNull();
+
+    const drawer = page.getByTestId("recording-controls-drawer");
+    if (await drawer.isHidden()) {
+      await page.getByTestId("toggle-recording-controls-btn").click();
+    }
+
+    await page.getByTestId("prompter-show-titles-toggle").check();
+    await expect(page.locator(".prompter-block-divider").first()).toBeVisible();
+
+    await page.getByTestId("prompter-show-notes-toggle").check();
+    await expect(page.locator(".prompter-cue").first()).toBeVisible();
+
+    const anchorAfterEnabling = await page.evaluate((key) => {
+      const node = document.querySelector<HTMLElement>(`[data-para-key="${key}"]`);
+      return node ? Math.round(node.getBoundingClientRect().top) : 9999;
+    }, targetParaKey);
+    expect(Math.abs(anchorAfterEnabling - 16)).toBeLessThan(28);
+
+    // Volver a ocultar notas y comprobar persistencia de títulos visibles tras recarga
+    await page.getByTestId("prompter-show-notes-toggle").uncheck();
+    await expect(page.locator(".prompter-cue")).toHaveCount(0);
+    await page.waitForTimeout(300);
+
+    await page.reload();
+    await page.getByTestId("tab-prompter").click();
+    await expect(page.locator(".prompter-block-divider").first()).toBeVisible();
+    await expect(page.locator(".prompter-cue")).toHaveCount(0);
+  });
+
+  test("standalone openprompter.html and unauthenticated Web UI never initiate automatic MCP network or WebSocket connections", async ({
+    page
+  }) => {
+    const bridgeAttempts: string[] = [];
+    page.on("request", (req) => {
+      const u = req.url();
+      if (u.includes("/api/") || u.includes(":43110")) {
+        bridgeAttempts.push(u);
+      }
+    });
+    page.on("websocket", (ws) => {
+      bridgeAttempts.push(ws.url());
+    });
+
+    // 1. Aplicación web estándar sin #bridgeToken
+    await page.goto("/");
+    await expect(page.getByTestId("mcp-sync-badge")).toHaveCount(0);
+    await page.waitForTimeout(350);
+    expect(bridgeAttempts).toEqual([]);
+
+    // 2. Archivo HTML autónomo vía file://
+    await page.goto(standaloneFileUrl);
+    await expect(page.locator("h1.brand-title")).toHaveText("OpenPrompter");
+    await expect(page.getByTestId("mcp-sync-badge")).toHaveCount(0);
+    await page.getByTestId("tab-prompter").click();
+    await expect(page.locator(".prompter-block-divider")).toHaveCount(0);
+    await expect(page.locator(".prompter-cue")).toHaveCount(0);
+    await page.waitForTimeout(350);
+    expect(bridgeAttempts).toEqual([]);
+  });
+});
+
+test.describe("Phase 2 — Live Bidirectional Sync Between Spawned MCP Server (stdio) and Browser UI", () => {
+  test("prepares project over stdio MCP while browser is closed, opens authenticated 127.0.0.1 session without auto-starting camera, and syncs edits & status bidirectionally", async ({
+    page,
+    browserName
+  }) => {
+    test.skip(
+      browserName !== "chromium",
+      "Uses Chromium simulated MediaStream flags to verify live sensor telemetry back to MCP get_recording_status"
+    );
+
+    const tempDataDir = await mkdtemp(join(tmpdir(), "openprompter-e2e-mcp-"));
+    const mcp = new SpawnedStdioMcpDriver(tempDataDir);
+
+    try {
+      await mcp.init();
+
+      // 1. Con el navegador cerrado, preparar proyecto completo vía MCP stdio
+      const created = await mcp.callTool<{ project: { id: string } }>("create_project", {
+        name: "Proyecto Sincronizado MCP E2E",
+        locale: "es",
+        layoutMode: "notebook"
+      });
+      const projectId = created.project.id;
+
+      await mcp.callTool("create_script", {
+        projectId,
+        targetWordsPerMinute: 135,
+        blocks: [
+          {
+            title: "1. Apertura MCP",
+            notes: "Nota oculta en lectura",
+            paragraphs: ["Primer párrafo creado desde el servidor MCP con el navegador cerrado."]
+          }
+        ]
+      });
+
+      await mcp.callTool("configure_teleprompter", {
+        projectId,
+        layoutMode: "notebook",
+        compactReadingMode: true,
+        showBlockTitles: false,
+        showBlockNotes: false
+      });
+
+      await mcp.callTool("configure_recording", {
+        projectId,
+        mode: "video",
+        aspect: "9:16",
+        quality: 1080,
+        fps: 30
+      });
+
+      const opened = await mcp.callTool<{ localUrl: string }>("open_teleprompter", {
+        projectId,
+        view: "studio",
+        openBrowser: false
+      });
+
+      // Espiar getUserMedia para demostrar que abrir una sesión preparada por MCP JAMÁS activa cámara/micrófono sola
+      await page.addInitScript(() => {
+        (window as unknown as { __gumCount: number }).__gumCount = 0;
+        if (navigator.mediaDevices?.getUserMedia) {
+          const orig = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+          navigator.mediaDevices.getUserMedia = async (c) => {
+            (window as unknown as { __gumCount: number }).__gumCount += 1;
+            return orig(c);
+          };
+        }
+      });
+
+      // 2. Abrir la URL local autenticada entregada por open_teleprompter
+      await page.goto(opened.localUrl);
+
+      // El token efímero debe haberse limpiado inmediatamente de location.hash
+      const hashAfterLoad = await page.evaluate(() => window.location.hash);
+      expect(hashAfterLoad).not.toContain("bridgeToken");
+
+      // Insignia de sincronización MCP activa y configuración cargada
+      await expect(page.getByTestId("mcp-sync-badge")).toBeVisible();
+      await expect(page.getByTestId("layout-mode-select")).toHaveValue("notebook");
+      await expect(page.getByTestId("aspect-select")).toHaveValue("9:16");
+      await expect(page.getByTestId("quality-select")).toHaveValue("1080");
+      await expect(page.getByTestId("fps-select")).toHaveValue("30");
+
+      const gumBeforeUserClick = await page.evaluate(
+        () => (window as unknown as { __gumCount: number }).__gumCount
+      );
+      expect(gumBeforeUserClick).toBe(0);
+
+      // 3. Sincronización MCP -> Navegador en tiempo real: añadir bloque vía MCP y verlo aparecer en Editor sin recargar
+      await page.getByTestId("tab-editor").click();
+      await expect(page.getByTestId("script-block-card")).toHaveCount(1);
+
+      await mcp.callTool("add_script_block", {
+        projectId,
+        title: "2. Bloque Push en Vivo",
+        paragraphs: ["Este bloque llegó instantáneamente por WebSocket desde MCP."]
+      });
+
+      await expect(page.getByTestId("script-block-card")).toHaveCount(2);
+      await expect(page.getByTestId("block-title-input").nth(1)).toHaveValue(
+        "2. Bloque Push en Vivo"
+      );
+
+      // 4. Sincronización Navegador -> MCP en tiempo real: editar título en navegador y leerlo vía get_project en MCP
+      await page.getByTestId("project-name-input").fill("Título Editado por Humano en Navegador");
+      await expect
+        .poll(
+          async () => {
+            const p = await mcp.callTool<{ project: { name: string } }>("get_project", {
+              projectId
+            });
+            return p.project.name;
+          },
+          { timeout: 5000 }
+        )
+        .toBe("Título Editado por Humano en Navegador");
+
+      // 5. Telemetría de hardware tras autorización humana: clic físico en Activar cámara/micrófono -> get_recording_status refleja devices_ready y sensor real
+      await page.getByTestId("tab-studio").click();
+      await page.getByTestId("enable-devices-btn").click();
+      await expect(page.getByTestId("start-recording-btn")).toBeEnabled();
+
+      await expect
+        .poll(
+          async () => {
+            const st = await mcp.callTool<{
+              state: string;
+              bridgeConnected: boolean;
+              diagnostics: { requested: { width: number; height: number } } | null;
+            }>("get_recording_status", { projectId });
+            return {
+              state: st.state,
+              connected: st.bridgeConnected,
+              reqW: st.diagnostics?.requested.width ?? 0
+            };
+          },
+          { timeout: 5000 }
+        )
+        .toEqual({
+          state: "devices_ready",
+          connected: true,
+          reqW: 1080
+        });
+    } finally {
+      mcp.close();
+      await rm(tempDataDir, { recursive: true, force: true }).catch(() => undefined);
+    }
+  });
+});

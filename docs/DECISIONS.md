@@ -138,3 +138,28 @@
   1. **Seis modos de distribución ortogonales a la captura (`LayoutMode`):** `auto` (heurística no invasiva basada solo en dimensiones del viewport y `(pointer: coarse)`, sin fingerprinting ni suposiciones sobre la lente física), `standard` (conserva `UX-001`), `notebook` (lienzo fijo desde `y = 0`, omisión de divisor superior sobre el primer bloque hablado, primera línea a `10 px < 20 px` del borde superior, columna estrecha centrada y controles/vista previa `132×76` flotantes en corredores laterales simétricos `>= 188 px` con `0 px` de superposición), `mobile` (barra táctil inferior `>= 44 px` en vertical y riel lateral en horizontal respetando `env(safe-area-inset-*)`, independiente del aspecto de grabación), `desktop` (alineación horizontal/vertical y esquina de vista previa configurables) y `hardware` (fondo `#000000`, espejo H/V y ocultación total de controles).
   2. **Arquitectura de perfiles Dispositivo vs. Proyecto:** `AppPreferences.deviceProfiles` guarda las personalizaciones locales de cada modo en el dispositivo (con restauración a valores predeterminados en un clic), mientras `Project.teleprompter` conserva las preferencias del proyecto y `openprompter.project.v1` / Markdown frontmatter transportan parámetros listos para Agent Skills y la futura Fase 2 MCP sin activar nunca hardware automáticamente.
   3. **Continuidad lógica del guion (`LogicalReadingBookmark`) y Pantalla completa sobre `documentElement`:** Anclaje por `[data-para-key]` + proporción interna del párrafo al cambiar de modo o rotar pantalla en vivo sin interrumpir `MediaRecorder`, e invocación de `document.documentElement.requestFullscreen()` para que iniciar o detener grabaciones nunca cierre el modo pantalla completa.
+
+---
+
+## ADR-013: Lectura Continua sin Interrupciones Ocultando Títulos y Notas Escénicas por Defecto (UX-003)
+
+- **Fecha:** 2026-12-21
+- **Estado:** Aceptada e implementada en `feat/phase-2-mcp`
+- **Contexto:** Durante las pruebas manuales del Modo Notebook (`v0.1.0`) se observó que los divisores de título de bloque (`.prompter-block-divider`), las notas escénicas (`.prompter-cue`) y sus márgenes asociados provocaban pausas visuales involuntarias en mitad del discurso.
+- **Decisión:**
+  1. Conservar títulos de bloques y notas escénicas íntegros en el **Editor de guion** y en el modelo `ScriptBlockSchema`.
+  2. Incorporar dos opciones booleanas independientes en `TeleprompterPreferencesSchema` y `LayoutProfileSchema` —`showBlockTitles` y `showBlockNotes`— configuradas en **`false` por defecto** en los cinco perfiles de distribución.
+  3. Cuando están ocultos, omitir por completo la creación de sus nodos DOM (ocupando **`0.0 px`** de espacio vertical) para que los párrafos hablados consecutivos fluyan con separación natural uniforme (`0.8em`), permitiendo alternarlos en vivo sin perder `LogicalReadingBookmark` y excluyéndolos siempre del conteo de palabras pronunciadas en `estimateProjectDuration`.
+
+---
+
+## ADR-014: Implementación del Servidor MCP (`stdio`) con Coordinador Líder/Proxy en `127.0.0.1` y Aislamiento de Red del HTML Autónomo (Fase 2)
+
+- **Fecha:** 2026-12-21
+- **Estado:** Aceptada e implementada en `feat/phase-2-mcp`
+- **Contexto:** La Fase 2 requiere conectar asistentes compatibles con MCP al estado efectivo de OpenPrompter (tanto con el navegador cerrado como en tiempo real con el navegador abierto), soportando múltiples clientes MCP simultáneos sin afectar la autonomía sin red de `openprompter.html`.
+- **Decisión:**
+  1. **Almacén canónico atómico (`CanonicalProjectStore`):** Persistir cada proyecto como `<projectId>.json` bajo `~/.openprompter/projects/` en formato `openprompter.project.v1` usando escritura temporal + `rename` atómico, validación estricta de identificadores (`/^[a-zA-Z0-9_-]{1,64}$/`) y control optimista de concurrencia (`expectedUpdatedAt`).
+  2. **Puente `127.0.0.1` con elección Líder/Proxy (`BridgeCoordinator`):** El primer proceso MCP enlaza `127.0.0.1:43110` (sirviendo `apps/web/dist/web`, `/api/*` y WebSocket RFC 6455 `/ws` sin dependencias externas adicionales) y registra `bridge.json`; procesos MCP adicionales detectan al líder saludable y actúan como clientes Proxy autenticados con conmutación automática si el líder finaliza.
+  3. **Separación limpia de 17 herramientas MCP:** Separar `configure_teleprompter` / `get_teleprompter_config` / `list_layout_profiles` de `configure_recording` / `get_recording_config` y añadir `export_project`, manteniendo bloqueados los cambios de captura mientras `state === "recording"` y exigiendo siempre `event.isTrusted === true` en el navegador para cámara, micrófono y grabación.
+  4. **Cero conexiones automáticas en `openprompter.html`:** `McpBridgeClient` en `apps/web` solo se activa cuando el origen es `http://127.0.0.1:<port>` (o `localhost:<port>`) **y** recibe un `#bridgeToken=<256-bit>` explícito en el fragmento URL (limpiado inmediatamente con `history.replaceState`). Así, `openprompter.html` (`file://`) y cualquier despliegue web estático jamás intentan abrir sockets ni consultar puertos locales automáticamente.

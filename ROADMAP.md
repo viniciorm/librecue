@@ -5,8 +5,8 @@
 | Fase | Nombre | Estado | Objetivo principal |
 | :---: | :--- | :--- | :--- |
 | **Fase 0** | Diagnóstico y fundaciones | **Completada** | Auditoría del HTML base, investigación de nombre, arquitectura unificada, CI y repositorio privado. |
-| **Fase 1** | Teleprompter genérico + `openprompter.html` | **Completada (en revisión PR)** | Proyectos y bloques dinámicos, motor de teleprompter y grabación transparente, recuperación resiliente, ES/EN y HTML autónomo funcional. |
-| **Fase 2** | Integración MCP real + Agent Skill | Pendiente de autorización | Servidor MCP oficial (`stdio` + puente `127.0.0.1`) sincronizado con el estado real del navegador y pruebas en clientes reales. |
+| **Fase 1** | Teleprompter genérico + `openprompter.html` | **Completada (`v0.1.0` en `main`)** | Proyectos y bloques dinámicos, motor de teleprompter y grabación transparente, modos adaptativos (`UX-002`), ES/EN y HTML autónomo funcional. |
+| **Fase 2** | Integración MCP real + Agent Skill + `UX-003` | **Completada (en revisión PR)** | Servidor MCP oficial (`stdio` + puente `127.0.0.1`), lectura continua sin interrupciones (`UX-003`), Skill portable v0.2.0 y demostración real desde Antigravity. |
 | **Fase 3** | Funcionalidades avanzadas | Postergada | Biblioteca histórica de grabaciones, subtítulos SRT/VTT, grabación de pantalla, PiP, control remoto móvil. |
 | **Fase 4** | Lanzamiento público v1.0 | Planificada | Decisión final de marca (`OpenPrompter` vs `LibreCue`), despliegue web público, paquete npm MCP y apertura del repositorio. |
 
@@ -41,12 +41,13 @@
 
 ---
 
-### Fase 2 — Integración MCP y Agent Skills *(Pendiente de autorización)*
+### Fase 2 — Integración MCP, Agent Skills y UX-003 *(Completada en `feat/phase-2-mcp`)*
 
-- [ ] **P2.1 — Almacén local canónico (`~/.openprompter/`) compatible con `openprompter.project.v1` y Puente Loopback (`127.0.0.1`).**
-- [ ] **P2.2 — Implementación de las 13 herramientas MCP con `@modelcontextprotocol/server` v2 conectadas al estado vivo de la aplicación web.**
-- [ ] **P2.3 — Transporte `stdio` predeterminado y evaluación segura de Streamable HTTP local.**
-- [ ] **P2.4 — Pruebas reales extremo a extremo con Google Antigravity, Claude Code, Claude Desktop, OpenAI Codex, Cursor y VS Code.**
+- [x] **UX-003 — Lectura continua sin interrupciones:** Opciones independientes para mostrar/ocultar títulos de bloques y notas escénicas (ocultos por defecto con `0 px` de espacio vertical), cambio en vivo preservando posición lógica y exclusión en estimación de duración.
+- [x] **P2.1 — Almacén local canónico (`~/.openprompter/`) compatible con `openprompter.project.v1` y Puente Loopback (`127.0.0.1`) con escrituras atómicas y control de conflictos.**
+- [x] **P2.2 — Implementación de las 17 herramientas MCP con `@modelcontextprotocol/server` v2.6 conectadas al estado vivo de la aplicación web y operativas también con el navegador cerrado.**
+- [x] **P2.3 — Transporte `stdio` limpio, coordinador multi-cliente Líder/Proxy y protecciones contra DNS rebinding, CSRF y acceso sin token.**
+- [x] **P2.4 — Agent Skill v0.2.0 portable, configuraciones para 6 clientes y demostración real extremo a extremo desde Google Antigravity.**
 
 ---
 

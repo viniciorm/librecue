@@ -38,6 +38,7 @@ import {
 } from "@openprompter/core";
 import { h } from "./dom.js";
 import { buildSuggestedAiPrompt, t } from "./i18n.js";
+import { McpBridgeClient } from "./mcp-bridge-client.js";
 import { type MediaDeviceOption, RecorderEngine, RecorderEngineError } from "./recorder-engine.js";
 import { LocalStorageEngine, type StoredTakeMeta } from "./storage.js";
 import { TeleprompterEngine } from "./teleprompter-engine.js";
@@ -57,6 +58,7 @@ export class OpenPrompterApp {
   private readonly storage = new LocalStorageEngine();
   private readonly prompter: TeleprompterEngine;
   private readonly recorder: RecorderEngine;
+  private readonly mcpBridge: McpBridgeClient;
 
   private locale: SupportedLocale = "es";
   private tab: WorkspaceTab = "editor";
@@ -153,6 +155,7 @@ export class OpenPrompterApp {
       },
       onDiagnosticsChanged: (diag) => {
         this.diagnostics = diag;
+        this.reportLiveSessionTelemetry();
         if (this.tab === "studio" && !this.recorder.isRecording()) {
           this.render();
         }
@@ -245,9 +248,61 @@ export class OpenPrompterApp {
     });
 
     this.recorder.bindElements(this.hiddenSourceVideo, this.sharedPreviewCanvas);
+
+    this.mcpBridge = new McpBridgeClient({
+      onConnectionChange: (connected) => {
+        if (connected) {
+          this.reportLiveSessionTelemetry();
+        }
+        this.rerenderPreservingReadingState();
+      },
+      onRemoteProjectUpsert: (incoming) => {
+        void this.storage.saveProject(incoming);
+        const exists = this.projects.some((p) => p.id === incoming.id);
+        this.projects = exists
+          ? this.projects.map((p) => (p.id === incoming.id ? incoming : p))
+          : [incoming, ...this.projects];
+
+        if (this.activeProjectId === incoming.id) {
+          if (!incoming.script.blocks.some((b) => b.id === this.selectedBlockId)) {
+            this.selectedBlockId = incoming.script.blocks[0]?.id ?? "";
+          }
+          this.lastResolvedConcreteMode = this.resolveConcreteLayoutMode(
+            incoming.teleprompter.layoutMode
+          );
+        }
+        this.rerenderPreservingReadingState();
+      },
+      onRemoteNavigate: (nav) => {
+        // Frontera estricta: jamás interrumpir una grabación activa ni activar dispositivos automáticamente
+        if (this.recorder.isRecording() || this.countdownRemaining !== null) {
+          return;
+        }
+        const target = this.projects.find((p) => p.id === nav.projectId);
+        if (!target) return;
+        this.prompter.pause();
+        if (nav.view !== "studio" && this.recorder.isDevicesReady()) {
+          this.recorder.releaseDevices();
+        }
+        this.activeProjectId = target.id;
+        this.selectedBlockId =
+          (nav.blockId && target.script.blocks.find((b) => b.id === nav.blockId)?.id) ||
+          target.script.blocks[0]?.id ||
+          "";
+        this.lastResolvedConcreteMode = this.resolveConcreteLayoutMode(
+          target.teleprompter.layoutMode
+        );
+        this.tab = nav.view;
+        void this.persistAppPreferences();
+        this.render();
+      }
+    });
   }
 
   async start(): Promise<void> {
+    // Limpiar sincrónicamente cualquier #bridgeToken de location.hash en el primer ciclo de arranque
+    const bridgeDiscovery = this.mcpBridge.discoverFromLocation();
+
     if (!this.hiddenSourceVideo.isConnected) {
       document.body.append(this.hiddenSourceVideo);
     }
@@ -265,6 +320,23 @@ export class OpenPrompterApp {
     document.documentElement.lang = this.locale;
 
     let loadedProjects = await this.storage.loadProjects();
+    if (bridgeDiscovery.active) {
+      const canonicalProjects = await this.mcpBridge.fetchCanonicalProjects();
+      if (canonicalProjects.length > 0) {
+        const mergedById = new Map<string, Project>();
+        for (const localProj of loadedProjects) {
+          mergedById.set(localProj.id, localProj);
+        }
+        for (const remoteProj of canonicalProjects) {
+          mergedById.set(remoteProj.id, remoteProj);
+          await this.storage.saveProject(remoteProj);
+        }
+        loadedProjects = [...mergedById.values()].sort((a, b) =>
+          b.updatedAt.localeCompare(a.updatedAt)
+        );
+      }
+    }
+
     if (loadedProjects.length === 0) {
       const seedTemplateId = this.locale === "en" ? "pitch-2min-en" : "pitch-2min-es";
       const tpl =
@@ -282,10 +354,21 @@ export class OpenPrompterApp {
     }
 
     this.projects = loadedProjects;
-    const preferred = loadedProjects.find((p) => p.id === prefs.activeProjectId);
+    const bridgeRequestedProj = bridgeDiscovery.initialProjectId
+      ? loadedProjects.find((p) => p.id === bridgeDiscovery.initialProjectId)
+      : undefined;
+    const preferred =
+      bridgeRequestedProj ?? loadedProjects.find((p) => p.id === prefs.activeProjectId);
     const active = preferred ?? loadedProjects[0] ?? createEmptyProject({ locale: this.locale });
     this.activeProjectId = active.id;
-    this.selectedBlockId = active.script.blocks[0]?.id ?? "";
+    this.selectedBlockId =
+      (bridgeDiscovery.initialBlockId &&
+        active.script.blocks.find((b) => b.id === bridgeDiscovery.initialBlockId)?.id) ||
+      active.script.blocks[0]?.id ||
+      "";
+    if (bridgeDiscovery.initialView) {
+      this.tab = bridgeDiscovery.initialView;
+    }
     this.lastResolvedConcreteMode = this.resolveConcreteLayoutMode(active.teleprompter.layoutMode);
     this.lastIsLandscapeViewport = this.isLandscapeViewport();
     this.lastWasWideDesktopCorridor = typeof window === "undefined" || window.innerWidth >= 720;
@@ -306,6 +389,9 @@ export class OpenPrompterApp {
     }
 
     this.attachGlobalListeners();
+    if (bridgeDiscovery.active) {
+      this.mcpBridge.connectWebSocket();
+    }
     this.render();
   }
 
@@ -347,7 +433,31 @@ export class OpenPrompterApp {
     }
     this.saveDebounceTimer = setTimeout(() => {
       void this.storage.saveProject(project);
+      this.mcpBridge.pushProjectUpdate(project);
     }, 180);
+  }
+
+  private reportLiveSessionTelemetry(): void {
+    if (!this.mcpBridge.isActiveSession()) return;
+    const proj = this.getActiveProject();
+    const block = this.getSelectedBlock(proj);
+    const state = this.recorder.isRecording()
+      ? ("recording" as const)
+      : this.countdownRemaining !== null
+        ? ("countdown" as const)
+        : this.recorder.isDevicesReady()
+          ? ("devices_ready" as const)
+          : this.tab === "review" && this.activeTake !== null
+            ? ("review" as const)
+            : ("idle" as const);
+
+    this.mcpBridge.pushStatusUpdate({
+      state,
+      activeProjectId: proj.id,
+      activeBlockId: block?.id ?? null,
+      elapsedSeconds: this.recorder.getElapsedSeconds(),
+      diagnostics: this.diagnostics
+    });
   }
 
   private schedulePreferencesSave(): void {
@@ -413,7 +523,9 @@ export class OpenPrompterApp {
       showPreview: tp.showPreview,
       previewPosition: tp.previewPosition,
       controlsCollapsed: tp.recordingControlsCollapsed,
-      preferFullscreen: tp.preferFullscreen
+      preferFullscreen: tp.preferFullscreen,
+      showBlockTitles: tp.showBlockTitles,
+      showBlockNotes: tp.showBlockNotes
     };
   }
 
@@ -440,6 +552,8 @@ export class OpenPrompterApp {
       previewPosition: profile.previewPosition,
       recordingControlsCollapsed: profile.controlsCollapsed,
       preferFullscreen: profile.preferFullscreen,
+      showBlockTitles: profile.showBlockTitles,
+      showBlockNotes: profile.showBlockNotes,
       hideFloatingChrome: false
     });
   }
@@ -574,6 +688,7 @@ export class OpenPrompterApp {
     });
 
     window.addEventListener("pagehide", () => {
+      this.mcpBridge.destroy();
       this.prompter.destroy();
       this.recorder.destroy();
       this.hiddenSourceVideo.remove();
@@ -819,6 +934,18 @@ export class OpenPrompterApp {
     }
   }
 
+  private refreshPrompterDomPreservingPosition(): void {
+    if (!this.prompterContentEl) return;
+    const proj = this.getActiveProject();
+    const anchor = this.getReadingAnchorOffsetPx(proj);
+    const bookmark = this.prompter.captureLogicalPosition(anchor);
+    const concrete = this.resolveConcreteLayoutMode(proj.teleprompter.layoutMode);
+    this.prompterContentEl.replaceChildren(
+      ...this.buildPrompterParagraphNodes(proj, concrete !== "standard")
+    );
+    this.prompter.restoreLogicalPosition(bookmark, anchor);
+  }
+
   private buildPrompterParagraphNodes(proj: Project, flushFirstBlock = false): HTMLElement[] {
     const prefs = proj.teleprompter;
     const blocksToRead = prefs.continuousBlocks
@@ -827,11 +954,15 @@ export class OpenPrompterApp {
 
     const items = blocksToRead.flatMap((blk, blkIdx) => {
       const nodes: HTMLElement[] = [];
-      const omitTopMetaForFlushCamera = flushFirstBlock && blkIdx === 0;
-      if (!omitTopMetaForFlushCamera && prefs.continuousBlocks && blocksToRead.length > 1) {
+      // UX-003: Títulos de bloque y notas escénicas ocultos por defecto (0 px de espacio vertical cuando están desactivados)
+      const renderBlockTitle =
+        prefs.showBlockTitles &&
+        !(flushFirstBlock && blkIdx === 0 && !prefs.showBlockTitles) &&
+        (prefs.continuousBlocks ? blocksToRead.length >= 1 : true);
+      if (renderBlockTitle) {
         nodes.push(h("div", { className: "prompter-block-divider", text: blk.title }));
       }
-      if (!omitTopMetaForFlushCamera && blk.notes) {
+      if (prefs.showBlockNotes && blk.notes) {
         nodes.push(h("div", { className: "prompter-cue", text: blk.notes }));
       }
       if (blk.paragraphs.length === 0) {
@@ -964,6 +1095,7 @@ export class OpenPrompterApp {
               });
             }
             await this.storage.saveProject(imported);
+            this.mcpBridge.pushProjectUpdate(imported);
             this.projects = [imported, ...this.projects];
             await this.selectProject(imported.id, "editor");
           } catch (err) {
@@ -1124,6 +1256,7 @@ export class OpenPrompterApp {
       if (this.clockTextEl) {
         this.clockTextEl.textContent = this.formatRecordingClock();
       }
+      this.reportLiveSessionTelemetry();
     }, 250);
   }
 
@@ -1187,6 +1320,7 @@ export class OpenPrompterApp {
     );
 
     this.root.replaceChildren(shell);
+    this.reportLiveSessionTelemetry();
   }
 
   private renderTopBar(proj: Project): HTMLElement {
@@ -1220,6 +1354,12 @@ export class OpenPrompterApp {
           text: storageText,
           dataset: { testid: "storage-badge" }
         }),
+        this.mcpBridge.isConnected() &&
+          h("span", {
+            className: "pill success",
+            text: t(this.locale, "mcpConnectedBadge"),
+            dataset: { testid: "mcp-sync-badge" }
+          }),
         hasUnsavedTake &&
           h("span", {
             className: "pill warning",
@@ -2361,6 +2501,38 @@ export class OpenPrompterApp {
           }
         }),
         t(this.locale, "prompterMirrorV")
+      ),
+      h(
+        "label",
+        { className: "check-field" },
+        h("input", {
+          attrs: { type: "checkbox", checked: prefs.showBlockTitles },
+          dataset: { testid: "prompter-show-titles-toggle" },
+          on: {
+            change: (ev) => {
+              const checked = (ev.target as HTMLInputElement).checked;
+              this.applyLiveTeleprompterPrefs({ showBlockTitles: checked });
+              this.refreshPrompterDomPreservingPosition();
+            }
+          }
+        }),
+        t(this.locale, "prompterShowTitles")
+      ),
+      h(
+        "label",
+        { className: "check-field" },
+        h("input", {
+          attrs: { type: "checkbox", checked: prefs.showBlockNotes },
+          dataset: { testid: "prompter-show-notes-toggle" },
+          on: {
+            change: (ev) => {
+              const checked = (ev.target as HTMLInputElement).checked;
+              this.applyLiveTeleprompterPrefs({ showBlockNotes: checked });
+              this.refreshPrompterDomPreservingPosition();
+            }
+          }
+        }),
+        t(this.locale, "prompterShowNotes")
       ),
       h(
         "label",

@@ -4,6 +4,21 @@ Todos los cambios relevantes de este proyecto se documentan en este archivo sigu
 
 ## [Unreleased]
 
+### Added (Fase 2 — Integración MCP Real, Agent Skill Portable y Lectura Continua UX-003)
+- **UX-003 — Lectura continua sin interrupciones (`@openprompter/core`, `apps/web`):**
+  - Nuevas preferencias independientes `showBlockTitles` (`Mostrar títulos de bloques`) y `showBlockNotes` (`Mostrar notas escénicas`) desactivadas (`false`) por defecto en todos los perfiles de lectura y grabación, conservando títulos y notas escénicas en el **Editor de guion**.
+  - Cuando están ocultos, sus elementos no se insertan en el árbol DOM (`0.0 px` de altura vertical), manteniendo separación natural continua entre párrafos hablados consecutivos y permitiendo alternarlos en vivo sin perder la posición lógica (`LogicalReadingBookmark`).
+  - Verificación explícita de que títulos y notas escénicas nunca se contabilizan en `estimateProjectDuration`, e incorporación al formato JSON `openprompter.project.v1`, frontmatter Markdown (`show_titles`, `show_notes`, `compact`) y herramientas MCP.
+- **Servidor MCP oficial (`@openprompter/mcp-server`) con sincronización real en `127.0.0.1`:**
+  - Implementación completa sobre `@modelcontextprotocol/server` v2.6 (`stdio`) con **17 herramientas validadas con Zod** (`create_project`, `list_projects`, `get_project`, `create_script`, `get_script`, `update_script`, `add_script_block`, `reorder_script_blocks`, `estimate_duration`, `list_layout_profiles`, `configure_teleprompter`, `get_teleprompter_config`, `configure_recording`, `get_recording_config`, `open_teleprompter`, `get_recording_status`, `export_project`).
+  - **Almacén local canónico (`~/.openprompter/projects/*.json`):** Formato `openprompter.project.v1`, escrituras atómicas (`.tmp` → `rename`), operación completa con el navegador cerrado y detección de conflictos de edición (`expectedUpdatedAt`).
+  - **Puente Loopback autenticado (`127.0.0.1:43110`) y soporte multi-cliente Líder/Proxy:** Protección contra enlace externo (`0.0.0.0` bloqueado), DNS rebinding (`Host`), CSRF (`Origin`) y accesos no autorizados (token efímero de 256 bits entregado por fragmento `#bridgeToken` y limpiado de la barra de direcciones); sincronización bidireccional WebSocket con reconexión exponencial y conmutación automática entre múltiples asistentes MCP simultáneos.
+  - **Aislamiento estricto del HTML autónomo:** `openprompter.html` (`file://`) y la aplicación web sin token de puente no realizan ninguna solicitud de red ni intento de conexión WebSocket automática.
+- **Agent Skill v0.2.0 e integraciones multi-asistente (`skills/openprompter/SKILL.md`, `.agents/skills.json`, `integrations/`):**
+  - Guía completa de redacción oral, ajuste a duración objetivo, bloques/notas, perfiles por dispositivo y uso con o sin MCP, junto con configuraciones para Google Antigravity, Claude Code, Claude Desktop, OpenAI Codex, Cursor y VS Code.
+
+## [0.1.0] - 2026-12-21
+
 ### Added
 - **UX-002 — Modos de lectura adaptativos, arquitectura de perfiles y teleprompter al ras de la cámara (`packages/core`, `apps/web`, `docs`):**
   - **Selector bilingüe de 6 modos de lectura independientes de la captura:** `Automático` (sugerencia no invasiva por viewport y tipo de puntero), `Estándar` (conserva `UX-001`), `Notebook` (lectura desde `y = 0` con primera línea hablada a `10 px < 20 px` del borde superior, columna compacta centrada bajo la cámara, guía ajustable hasta `0 %` sin recortes y vista previa `132 × 76 px` + controles flotantes laterales sin superposición), `Celular` (adaptación vertical y horizontal respetando `env(safe-area-inset-*)`, controles táctiles `>= 44 px`, vista previa ocultable e independencia total entre orientación de pantalla y relación de aspecto grabada), `Escritorio` (posición horizontal/vertical del texto y esquina de vista previa configurables) y `Teleprompter físico` (fondo `#000000` puro, espejo H/V y ocultación completa de controles sin activar cámara ni micrófono).
