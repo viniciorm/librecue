@@ -96,7 +96,8 @@ export function createEmptyProject(params?: {
       autoScrollOnRecord: true,
       countdownSeconds: 3,
       scrollSpeedPxPerSec: 28,
-      fontSizePx: 34
+      fontSizePx: 34,
+      captureSystemAudio: false
     }
   };
 }

@@ -5,6 +5,7 @@ import {
   buildMediaDiagnostics,
   buildRecordingFilename,
   calculateCenterCrop,
+  calculateContainFit,
   calculateTargetDimensions,
   createEmptyProject,
   duplicateScriptBlock,
@@ -18,6 +19,9 @@ import {
   importProjectBundleFromJson,
   importProjectFromJson,
   importProjectFromTextOrMarkdown,
+  isScreenCaptureMode,
+  modeUsesCamera,
+  modeUsesMicrophone,
   moveScriptBlock,
   ProjectSchema,
   removeScriptBlock,
@@ -383,5 +387,59 @@ Hola a todas y todos desde el teléfono móvil.`;
     );
     const importedFromLibreCue = importProjectFromJson(librecueEnvelope);
     expect(importedFromLibreCue.name).toBe("Proyecto Retrocompatible");
+  });
+
+  it("Phase 3 D1: computes distortion-free screen contain fit without cropping edges and tracks screen/camera/system-audio diagnostics", () => {
+    // 16:10 window (1280x800) inside 16:9 1920x1080 target -> full height 1080, width 1728, pillarboxed dx=96, zero cropped edges
+    const fit = calculateContainFit(1280, 800, 1920, 1080);
+    expect(fit).toEqual({ dx: 96, dy: 0, drawWidth: 1728, drawHeight: 1080 });
+
+    expect(isScreenCaptureMode("screen_cam")).toBe(true);
+    expect(isScreenCaptureMode("screen_mic")).toBe(true);
+    expect(isScreenCaptureMode("screen_only")).toBe(true);
+    expect(isScreenCaptureMode("video")).toBe(false);
+    expect(modeUsesCamera("screen_cam")).toBe(true);
+    expect(modeUsesCamera("screen_mic")).toBe(false);
+    expect(modeUsesMicrophone("screen_mic")).toBe(true);
+    expect(modeUsesMicrophone("screen_only")).toBe(false);
+
+    const screenDiag = buildMediaDiagnostics({
+      requestedWidth: 1920,
+      requestedHeight: 1080,
+      requestedFps: 30,
+      sensor: {
+        width: 1920,
+        height: 1080,
+        fps: 30,
+        deviceLabel: "Screen 1",
+        displaySurface: "monitor"
+      },
+      secondaryCameraSensor: {
+        width: 640,
+        height: 480,
+        fps: 30,
+        deviceLabel: "Webcam HD"
+      },
+      fitMode: "contain",
+      forceCanvasComposition: true,
+      systemAudioRequested: true,
+      systemAudioCaptured: true,
+      mimeType: "video/webm;codecs=vp9,opus"
+    });
+    expect(screenDiag.actualSensor?.displaySurface).toBe("monitor");
+    expect(screenDiag.secondaryCameraSensor?.width).toBe(640);
+    expect(screenDiag.systemAudioRequested).toBe(true);
+    expect(screenDiag.systemAudioCaptured).toBe(true);
+    expect(screenDiag.output?.usesCanvasCrop).toBe(true);
+    expect(screenDiag.output?.upscaledFromSensor).toBe(false);
+
+    const fn = buildRecordingFilename({
+      projectName: "Demo LibreCue",
+      mode: "screen_cam",
+      aspectLabel: "16:9",
+      mimeType: "video/webm"
+    });
+    expect(fn).toContain("-screen_cam-16x9-");
+    expect(fn.endsWith(".webm")).toBe(true);
   });
 });

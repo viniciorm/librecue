@@ -12,11 +12,38 @@ export const MAX_IMPORT_BYTES = 2 * 1024 * 1024; // 2 MB
 export const SupportedLocaleSchema = z.enum(["es", "en"]);
 export type SupportedLocale = z.infer<typeof SupportedLocaleSchema>;
 
-export const CaptureModeSchema = z.enum(["video", "audio", "silent"]);
+export const CaptureModeSchema = z.enum([
+  "video",
+  "audio",
+  "silent",
+  "screen_cam",
+  "screen_mic",
+  "screen_only"
+]);
 export type CaptureMode = z.infer<typeof CaptureModeSchema>;
 
-export const RecordingModeSchema = z.enum(["video", "audio", "silent", "prompter_only"]);
+export const RecordingModeSchema = z.enum([
+  "video",
+  "audio",
+  "silent",
+  "screen_cam",
+  "screen_mic",
+  "screen_only",
+  "prompter_only"
+]);
 export type RecordingMode = z.infer<typeof RecordingModeSchema>;
+
+export function isScreenCaptureMode(mode: CaptureMode): boolean {
+  return mode === "screen_cam" || mode === "screen_mic" || mode === "screen_only";
+}
+
+export function modeUsesCamera(mode: CaptureMode): boolean {
+  return mode === "video" || mode === "silent" || mode === "screen_cam";
+}
+
+export function modeUsesMicrophone(mode: CaptureMode): boolean {
+  return mode === "video" || mode === "audio" || mode === "screen_cam" || mode === "screen_mic";
+}
 
 export const AspectRatioPresetSchema = z.enum([
   "16:9",
@@ -97,6 +124,7 @@ export const RecordingConfigSchema = z.object({
   countdownSeconds: z.number().int().min(0).max(10).default(3),
   scrollSpeedPxPerSec: z.number().min(4).max(160).default(28),
   fontSizePx: z.number().int().min(18).max(84).default(34),
+  captureSystemAudio: z.boolean().default(false),
   preferredVideoDeviceId: z.string().max(256).optional(),
   preferredAudioDeviceId: z.string().max(256).optional()
 });
@@ -117,9 +145,21 @@ export const MediaStreamDiagnosticsSchema = z.object({
       width: z.number().int().nonnegative(),
       height: z.number().int().nonnegative(),
       fps: z.number().nonnegative().nullable(),
-      deviceLabel: z.string().optional()
+      deviceLabel: z.string().optional(),
+      displaySurface: z.string().optional()
     })
     .nullable(),
+  secondaryCameraSensor: z
+    .object({
+      width: z.number().int().nonnegative(),
+      height: z.number().int().nonnegative(),
+      fps: z.number().nonnegative().nullable(),
+      deviceLabel: z.string().optional()
+    })
+    .nullable()
+    .optional(),
+  systemAudioRequested: z.boolean().optional(),
+  systemAudioCaptured: z.boolean().optional(),
   output: z
     .object({
       width: z.number().int().nonnegative(),
@@ -194,7 +234,8 @@ export const ProjectSchema = z.object({
     autoScrollOnRecord: true,
     countdownSeconds: 3,
     scrollSpeedPxPerSec: 28,
-    fontSizePx: 34
+    fontSizePx: 34,
+    captureSystemAudio: false
   })
 });
 export type Project = z.infer<typeof ProjectSchema>;

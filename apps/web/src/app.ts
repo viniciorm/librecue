@@ -19,9 +19,12 @@ import {
   importProjectBundleFromJson,
   importProjectFromJson,
   importProjectFromTextOrMarkdown,
+  isScreenCaptureMode,
   type LayoutMode,
   type LayoutProfile,
   type MediaStreamDiagnostics,
+  modeUsesCamera,
+  modeUsesMicrophone,
   moveScriptBlock,
   type PreviewPosition,
   type Project,
@@ -175,6 +178,9 @@ export class OpenPrompterApp {
         if (this.micMeterFillEl) {
           this.micMeterFillEl.style.width = `${pct}%`;
         }
+      },
+      onScreenShareEnded: () => {
+        this.render();
       },
       onChunk: (index, chunk) => {
         if (this.currentRecordingTakeId) {
@@ -1394,6 +1400,8 @@ export class OpenPrompterApp {
         return t(this.locale, "errDeviceBusy");
       case "insecure_context":
         return t(this.locale, "errInsecureContext");
+      case "display_unsupported":
+        return t(this.locale, "errDisplayMediaUnsupported");
       default:
         return `${t(this.locale, "errGenericMedia")} ${err.message}`;
     }
@@ -1509,7 +1517,10 @@ export class OpenPrompterApp {
     const proj = this.getActiveProject();
     try {
       await this.recorder.activateDevices(proj.recordingConfig, ev.isTrusted);
-      this.sharedPreviewCanvas.classList.toggle("mirror", proj.recordingConfig.mirrorPreview);
+      this.sharedPreviewCanvas.classList.toggle(
+        "mirror",
+        !isScreenCaptureMode(proj.recordingConfig.mode) && proj.recordingConfig.mirrorPreview
+      );
       this.render();
     } catch (err) {
       const recErr =
@@ -3208,7 +3219,10 @@ export class OpenPrompterApp {
     const isLandscape = this.isLandscapeViewport();
 
     if (isRecordingContext) {
-      this.sharedPreviewCanvas.classList.toggle("mirror", cfg.mirrorPreview);
+      this.sharedPreviewCanvas.classList.toggle(
+        "mirror",
+        !isScreenCaptureMode(cfg.mode) && cfg.mirrorPreview
+      );
     }
 
     const clockSpan = h("span", {
@@ -3434,7 +3448,8 @@ export class OpenPrompterApp {
                   !inCountdown && clockSpan
                 ),
               isRecordingContext &&
-                cfg.mode !== "silent" &&
+                (modeUsesMicrophone(cfg.mode) ||
+                  (isScreenCaptureMode(cfg.mode) && cfg.captureSystemAudio)) &&
                 h("div", { className: "mic-meter-track" }, micFill),
               this.buildLayoutModeSelectNode(prefs.layoutMode, "live-layout-select")
             ),
@@ -3550,7 +3565,8 @@ export class OpenPrompterApp {
               }),
               !inCountdown && clockSpan
             ),
-            cfg.mode !== "silent" &&
+            (modeUsesMicrophone(cfg.mode) ||
+              (isScreenCaptureMode(cfg.mode) && cfg.captureSystemAudio)) &&
               h(
                 "div",
                 { className: "mic-meter-track", attrs: { style: "width: 118px;" } },
@@ -3683,7 +3699,10 @@ export class OpenPrompterApp {
       customRatioHeight: cfg.customRatioHeight
     });
 
-    this.sharedPreviewCanvas.classList.toggle("mirror", cfg.mirrorPreview);
+    this.sharedPreviewCanvas.classList.toggle(
+      "mirror",
+      !isScreenCaptureMode(cfg.mode) && cfg.mirrorPreview
+    );
 
     const micFill = h("div", {
       className: "mic-meter-fill",
@@ -3760,6 +3779,18 @@ export class OpenPrompterApp {
                 h("option", {
                   text: t(this.locale, "modeVideoSilent"),
                   attrs: { value: "silent", selected: cfg.mode === "silent" }
+                }),
+                h("option", {
+                  text: t(this.locale, "modeScreenCam"),
+                  attrs: { value: "screen_cam", selected: cfg.mode === "screen_cam" }
+                }),
+                h("option", {
+                  text: t(this.locale, "modeScreenMic"),
+                  attrs: { value: "screen_mic", selected: cfg.mode === "screen_mic" }
+                }),
+                h("option", {
+                  text: t(this.locale, "modeScreenOnly"),
+                  attrs: { value: "screen_only", selected: cfg.mode === "screen_only" }
                 })
               )
             ),
@@ -3803,7 +3834,7 @@ export class OpenPrompterApp {
           h(
             "div",
             { className: "form-grid-2" },
-            cfg.mode !== "audio" &&
+            modeUsesCamera(cfg.mode) &&
               h(
                 "label",
                 { className: "field" },
@@ -3840,7 +3871,7 @@ export class OpenPrompterApp {
                   )
                 )
               ),
-            cfg.mode !== "silent" &&
+            modeUsesMicrophone(cfg.mode) &&
               h(
                 "label",
                 { className: "field" },
@@ -4041,24 +4072,44 @@ export class OpenPrompterApp {
                   )
                 )
               ),
-              h(
-                "label",
-                { className: "check-field" },
-                h("input", {
-                  attrs: { type: "checkbox", checked: cfg.mirrorPreview },
-                  on: {
-                    change: (ev) => {
-                      const mirrorPreview = (ev.target as HTMLInputElement).checked;
-                      this.sharedPreviewCanvas.classList.toggle("mirror", mirrorPreview);
-                      this.updateActiveProject(
-                        (p) => updateRecordingConfig(p, { mirrorPreview }),
-                        false
-                      );
+              isScreenCaptureMode(cfg.mode) &&
+                h(
+                  "label",
+                  { className: "check-field" },
+                  h("input", {
+                    attrs: { type: "checkbox", checked: cfg.captureSystemAudio },
+                    dataset: { testid: "system-audio-toggle" },
+                    on: {
+                      change: (ev) => {
+                        const captureSystemAudio = (ev.target as HTMLInputElement).checked;
+                        this.recorder.releaseDevices();
+                        this.updateActiveProject((p) =>
+                          updateRecordingConfig(p, { captureSystemAudio })
+                        );
+                      }
                     }
-                  }
-                }),
-                t(this.locale, "cameraMirrorLabel")
-              )
+                  }),
+                  t(this.locale, "captureSystemAudioLabel")
+                ),
+              !isScreenCaptureMode(cfg.mode) &&
+                h(
+                  "label",
+                  { className: "check-field" },
+                  h("input", {
+                    attrs: { type: "checkbox", checked: cfg.mirrorPreview },
+                    on: {
+                      change: (ev) => {
+                        const mirrorPreview = (ev.target as HTMLInputElement).checked;
+                        this.sharedPreviewCanvas.classList.toggle("mirror", mirrorPreview);
+                        this.updateActiveProject(
+                          (p) => updateRecordingConfig(p, { mirrorPreview }),
+                          false
+                        );
+                      }
+                    }
+                  }),
+                  t(this.locale, "cameraMirrorLabel")
+                )
             ),
           h(
             "label",
@@ -4084,7 +4135,9 @@ export class OpenPrompterApp {
               className: "btn",
               attrs: { type: "button" },
               dataset: { testid: "enable-devices-btn" },
-              text: t(this.locale, "enableDevicesBtn"),
+              text: isScreenCaptureMode(cfg.mode)
+                ? t(this.locale, "enableScreenDevicesBtn")
+                : t(this.locale, "enableDevicesBtn"),
               on: { click: (ev) => void this.handleEnableDevices(ev) }
             }),
             this.recorder.isDevicesReady() &&
@@ -4131,7 +4184,8 @@ export class OpenPrompterApp {
                     text: t(this.locale, "diagPendingActivation")
                   })
             ),
-          cfg.mode !== "silent" &&
+          (modeUsesMicrophone(cfg.mode) ||
+            (isScreenCaptureMode(cfg.mode) && cfg.captureSystemAudio)) &&
             h(
               "div",
               null,
@@ -4178,14 +4232,23 @@ export class OpenPrompterApp {
     }
 
     const diag = this.diagnostics;
+    const isScreen = isScreenCaptureMode(cfg.mode);
     const reqText = `${requestedDims.width} × ${requestedDims.height} px · ${cfg.fps} FPS`;
+    const surfaceBadge = diag?.actualSensor?.displaySurface
+      ? ` [${diag.actualSensor.displaySurface}]`
+      : "";
     const sensorText = diag?.actualSensor
-      ? `${diag.actualSensor.width} × ${diag.actualSensor.height} px${diag.actualSensor.fps ? ` · ${diag.actualSensor.fps} FPS` : ""}${diag.actualSensor.deviceLabel ? ` (${diag.actualSensor.deviceLabel})` : ""}`
+      ? `${diag.actualSensor.width} × ${diag.actualSensor.height} px${diag.actualSensor.fps ? ` · ${diag.actualSensor.fps} FPS` : ""}${surfaceBadge}${diag.actualSensor.deviceLabel ? ` (${diag.actualSensor.deviceLabel})` : ""}`
       : t(this.locale, "diagPendingActivation");
 
     const outText = diag?.output
       ? `${diag.output.width} × ${diag.output.height} px · ${diag.output.fps} FPS${diag.output.mimeType ? ` · ${diag.output.mimeType}` : ""}`
       : "—";
+
+    const camOverlay = diag?.secondaryCameraSensor;
+    const camOverlayText = camOverlay
+      ? `${camOverlay.width} × ${camOverlay.height} px${camOverlay.fps ? ` · ${camOverlay.fps} FPS` : ""}${camOverlay.deviceLabel ? ` (${camOverlay.deviceLabel})` : ""}`
+      : null;
 
     return h(
       "div",
@@ -4205,9 +4268,33 @@ export class OpenPrompterApp {
           h(
             "tr",
             null,
-            h("th", { text: t(this.locale, "diagActualSensor") }),
+            h("th", {
+              text: isScreen
+                ? t(this.locale, "diagDisplaySurface")
+                : t(this.locale, "diagActualSensor")
+            }),
             h("td", { text: sensorText, dataset: { testid: "diag-sensor" } })
           ),
+          camOverlayText &&
+            h(
+              "tr",
+              null,
+              h("th", { text: t(this.locale, "diagOverlayCamera") }),
+              h("td", { text: camOverlayText, dataset: { testid: "diag-overlay-camera" } })
+            ),
+          isScreen &&
+            diag?.systemAudioRequested &&
+            h(
+              "tr",
+              null,
+              h("th", { text: t(this.locale, "diagSystemAudio") }),
+              h("td", {
+                text: diag.systemAudioCaptured
+                  ? t(this.locale, "diagSystemAudioCaptured")
+                  : t(this.locale, "diagSystemAudioUnavailable"),
+                dataset: { testid: "diag-system-audio" }
+              })
+            ),
           h(
             "tr",
             null,
@@ -4216,6 +4303,14 @@ export class OpenPrompterApp {
           )
         )
       ),
+      isScreen &&
+        diag?.output &&
+        h("p", {
+          className: "muted",
+          attrs: { style: "margin-top: 8px;" },
+          dataset: { testid: "diag-background-fps-note" },
+          text: t(this.locale, "diagBackgroundFpsNote")
+        }),
       diag?.output?.upscaledFromSensor &&
         h(
           "div",
@@ -4259,7 +4354,10 @@ export class OpenPrompterApp {
     });
     this.micMeterFillEl = micFill;
 
-    this.sharedPreviewCanvas.classList.toggle("mirror", cfg.mirrorPreview);
+    this.sharedPreviewCanvas.classList.toggle(
+      "mirror",
+      !isScreenCaptureMode(cfg.mode) && cfg.mirrorPreview
+    );
 
     const stage = this.renderTeleprompterStage(proj, "standard", true);
     if (inCountdown) {
@@ -4375,7 +4473,8 @@ export class OpenPrompterApp {
             }),
             !inCountdown && clockSpan
           ),
-          cfg.mode !== "silent" &&
+          (modeUsesMicrophone(cfg.mode) ||
+            (isScreenCaptureMode(cfg.mode) && cfg.captureSystemAudio)) &&
             h("div", { className: "mic-meter-track", attrs: { style: "width: 90px;" } }, micFill),
           this.wakeLockPillEl
         ),

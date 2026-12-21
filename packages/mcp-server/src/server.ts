@@ -1192,7 +1192,7 @@ export function createOpenPrompterMcpServer(backend: OpenPrompterBackend): McpSe
     {
       title: "Configure Suggested Recording Settings",
       description:
-        "Pre-configures capture mode ('video', 'audio', 'silent', or 'prompter_only' for read-only rehearsal), aspect ratio ('16:9', '9:16', '4:3', '3:4', '1:1', '21:9', 'custom'), requested resolution (480..2160), FPS (24/30/60), countdown, and optional reading speed/font size. NEVER activates camera or microphone; blocked while an active recording is in progress.",
+        "Pre-configures capture mode ('video', 'audio', 'silent', 'screen_cam', 'screen_mic', 'screen_only', or 'prompter_only' for read-only rehearsal), optional system audio ('captureSystemAudio'), aspect ratio ('16:9', '9:16', '4:3', '3:4', '1:1', '21:9', 'custom'), requested resolution (480..2160), FPS (24/30/60), countdown, and optional reading speed/font size. NEVER activates screen, camera, or microphone; blocked while an active recording is in progress.",
       annotations: {
         readOnlyHint: false,
         destructiveHint: false,
@@ -1202,8 +1202,12 @@ export function createOpenPrompterMcpServer(backend: OpenPrompterBackend): McpSe
       inputSchema: z.object({
         projectId: SafeIdParam,
         mode: RecordingModeSchema.optional().describe(
-          "'video' (video+audio), 'audio' (audio only), 'silent' (video without audio), or 'prompter_only' (read-only mode without media hardware)."
+          "'video' (camera+mic), 'audio' (mic only), 'silent' (camera without audio), 'screen_cam' (screen+camera+mic), 'screen_mic' (screen+mic), 'screen_only' (screen without mic), or 'prompter_only' (read-only mode without media hardware)."
         ),
+        captureSystemAudio: z
+          .boolean()
+          .optional()
+          .describe("Request system/tab audio in screen capture modes when supported by browser."),
         aspect: AspectRatioPresetSchema.optional(),
         customRatioWidth: z.number().int().min(1).max(100).optional(),
         customRatioHeight: z.number().int().min(1).max(100).optional(),
@@ -1245,6 +1249,9 @@ export function createOpenPrompterMcpServer(backend: OpenPrompterBackend): McpSe
           (current) => {
             let next = updateRecordingConfig(current, {
               ...(captureMode !== undefined ? { mode: captureMode } : {}),
+              ...(args.captureSystemAudio !== undefined
+                ? { captureSystemAudio: args.captureSystemAudio }
+                : {}),
               ...(args.aspect !== undefined ? { aspect: args.aspect } : {}),
               ...(args.customRatioWidth !== undefined
                 ? { customRatioWidth: args.customRatioWidth }
