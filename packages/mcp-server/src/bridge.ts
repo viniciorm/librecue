@@ -213,6 +213,8 @@ interface ClientTabTelemetry {
 }
 
 const MAX_CONCURRENT_WS_CLIENTS = 16;
+const PAIR_EXCHANGE_WINDOW_MS = 60_000;
+const MAX_FAILED_PAIR_ATTEMPTS_PER_WINDOW = 15;
 
 /**
  * Servidor Líder del Puente Loopback (`127.0.0.1`):
@@ -232,6 +234,7 @@ export class LoopbackBridgeLeader {
   private readonly wsClients = new Map<string, MinimalWsConnection>();
   private readonly wsSessionByConnId = new Map<string, string | null>();
   private readonly tabTelemetry = new Map<string, ClientTabTelemetry>();
+  private readonly failedPairExchangeAtMs: number[] = [];
   private readonly allowBrowserLaunch: boolean;
 
   constructor(options: {
@@ -450,6 +453,8 @@ export class LoopbackBridgeLeader {
     res.setHeader("X-Content-Type-Options", "nosniff");
     res.setHeader("X-Frame-Options", "DENY");
     res.setHeader("Referrer-Policy", "no-referrer");
+    res.setHeader("Cross-Origin-Resource-Policy", "same-origin");
+    res.setHeader("Cross-Origin-Opener-Policy", "same-origin");
     res.setHeader("Cache-Control", "no-store");
     res.setHeader(
       "Content-Security-Policy",
@@ -500,11 +505,20 @@ export class LoopbackBridgeLeader {
       return;
     }
 
+    const rawPathOnly = (req.url ?? "/").split("?")[0] ?? "/";
+    if (/(?:^|[/\\]|%2f|%5c)(?:\.\.|%2e\.|\.%2e|%2e%2e)(?:$|[/\\]|%2f|%5c)/i.test(rawPathOnly)) {
+      this.sendJson(res, 403, {
+        error: "FORBIDDEN",
+        message: "Path traversal sequence rejected."
+      });
+      return;
+    }
+
     const reqUrl = new URL(req.url ?? "/", `http://127.0.0.1:${this.boundPort}`);
     const pathname = reqUrl.pathname;
     const method = (req.method ?? "GET").toUpperCase();
 
-    // 2. Rutas de API (/api/*) con validación obligatoria de Origin (defensa CSRF)
+    // 2. Rutas de API (/api/*) con validación obligatoria de Origin, Sec-Fetch-Site y Content-Type (defensa CSRF multicapa)
     if (pathname.startsWith("/api/")) {
       if (!isAllowedLoopbackOrigin(req.headers.origin, this.boundPort)) {
         this.sendJson(res, 403, {
@@ -514,8 +528,46 @@ export class LoopbackBridgeLeader {
         return;
       }
 
-      // 2a. Canje único de código de emparejamiento efímero (#pairCode -> credencial de sesión revocable)
+      const secFetchSite = req.headers["sec-fetch-site"];
+      if (typeof secFetchSite === "string" && secFetchSite.trim().toLowerCase() === "cross-site") {
+        this.sendJson(res, 403, {
+          error: "FORBIDDEN_FETCH_SITE",
+          message: "Cross-site browser requests to local OpenPrompter bridge are forbidden."
+        });
+        return;
+      }
+
+      if (method === "POST" || method === "PUT") {
+        const contentType = req.headers["content-type"];
+        if (
+          typeof contentType !== "string" ||
+          !contentType.trim().toLowerCase().startsWith("application/json")
+        ) {
+          this.sendJson(res, 415, {
+            error: "UNSUPPORTED_MEDIA_TYPE",
+            message: "Mutating bridge API requests must declare Content-Type: application/json."
+          });
+          return;
+        }
+      }
+
+      // 2a. Canje único de código de emparejamiento efímero (#pairCode -> credencial de sesión revocable) con límite anti-fuerza bruta
       if (method === "POST" && pathname === "/api/session/exchange") {
+        const now = Date.now();
+        while (
+          this.failedPairExchangeAtMs.length > 0 &&
+          now - (this.failedPairExchangeAtMs[0] ?? 0) > PAIR_EXCHANGE_WINDOW_MS
+        ) {
+          this.failedPairExchangeAtMs.shift();
+        }
+        if (this.failedPairExchangeAtMs.length >= MAX_FAILED_PAIR_ATTEMPTS_PER_WINDOW) {
+          this.sendJson(res, 429, {
+            error: "RATE_LIMITED",
+            message: "Too many failed pairing attempts. Wait 60 seconds before retrying."
+          });
+          return;
+        }
+
         try {
           const body = (await this.readJsonBody(req)) as { pairCode?: unknown };
           const pairCode = typeof body.pairCode === "string" ? body.pairCode : "";
@@ -523,6 +575,7 @@ export class LoopbackBridgeLeader {
             typeof req.headers["user-agent"] === "string" ? req.headers["user-agent"] : undefined;
           const issued = await this.auth.exchangePairingCode(pairCode, ua);
           if (!issued) {
+            this.failedPairExchangeAtMs.push(Date.now());
             this.sendJson(res, 401, {
               error: "INVALID_PAIR_CODE",
               message: "Pairing code is invalid, expired, or has already been redeemed."
@@ -731,7 +784,21 @@ export class LoopbackBridgeLeader {
   }
 
   private async serveWebStaticAsset(pathname: string, res: ServerResponse): Promise<void> {
-    const relativeReq = pathname === "/" ? "index.html" : pathname.replace(/^\/+/, "");
+    let decodedPathname: string;
+    try {
+      decodedPathname = decodeURIComponent(pathname);
+    } catch {
+      this.sendJson(res, 400, { error: "BAD_PATH", message: "Malformed URL path encoding." });
+      return;
+    }
+
+    if (decodedPathname.includes("\0") || pathname.includes("\0")) {
+      this.sendJson(res, 400, { error: "BAD_PATH", message: "Null bytes in URL path rejected." });
+      return;
+    }
+
+    const relativeReq =
+      decodedPathname === "/" ? "index.html" : decodedPathname.replace(/^[/\\]+/, "");
     const candidate = resolve(this.webDistDir, relativeReq);
     const rootWithSep = this.webDistDir.endsWith(sep)
       ? this.webDistDir
@@ -794,6 +861,20 @@ export class LoopbackBridgeLeader {
     }
 
     if (!isAllowedLoopbackOrigin(req.headers.origin, this.boundPort)) {
+      socket.write("HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n");
+      socket.destroy();
+      return;
+    }
+
+    const wsFetchSite = req.headers["sec-fetch-site"];
+    if (typeof wsFetchSite === "string" && wsFetchSite.trim().toLowerCase() === "cross-site") {
+      socket.write("HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n");
+      socket.destroy();
+      return;
+    }
+
+    const rawWsPathOnly = (req.url ?? "/").split("?")[0] ?? "/";
+    if (/(?:^|[/\\]|%2f|%5c)(?:\.\.|%2e\.|\.%2e|%2e%2e)(?:$|[/\\]|%2f|%5c)/i.test(rawWsPathOnly)) {
       socket.write("HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n");
       socket.destroy();
       return;

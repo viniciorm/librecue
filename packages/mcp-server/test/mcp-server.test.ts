@@ -331,6 +331,62 @@ describe("@openprompter/mcp-server — MCP protocol, canonical store, multi-clie
       }
     });
     expect(csrfRes.status).toBe(403);
+    expect(csrfRes.headers.get("cross-origin-resource-policy")).toBe("same-origin");
+    expect(csrfRes.headers.get("cross-origin-opener-policy")).toBe("same-origin");
+
+    // 3b. Sec-Fetch-Site: cross-site rechazado incluso sin cabecera Origin
+    const crossSiteFetchRes = await fetch(`http://127.0.0.1:${port}/api/projects`, {
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "Sec-Fetch-Site": "cross-site"
+      }
+    });
+    expect(crossSiteFetchRes.status).toBe(403);
+
+    // 3c. POST/PUT sin Content-Type: application/json rechazado con 415 (bloquea formularios HTML / simple requests)
+    const formPostRes = await fetch(`http://127.0.0.1:${port}/api/projects`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "text/plain"
+      },
+      body: "{}"
+    });
+    expect(formPostRes.status).toBe(415);
+
+    // 3d. Path traversal codificado (%2e%2e) y bytes nulos (%00) rechazados en archivos estáticos
+    const net = await import("node:net");
+    const sendRawGet = (rawPath: string) =>
+      new Promise<string>((res, rej) => {
+        const sock = net.createConnection({ host: "127.0.0.1", port }, () => {
+          sock.write(
+            `GET ${rawPath} HTTP/1.1\r\nHost: 127.0.0.1:${port}\r\nConnection: close\r\n\r\n`
+          );
+        });
+        let out = "";
+        sock.setEncoding("utf8");
+        sock.on("data", (d) => {
+          out += d;
+        });
+        sock.on("close", () => res(out));
+        sock.on("error", rej);
+      });
+    const encodedTraversalResp = await sendRawGet("/%2e%2e/%2e%2e/package.json");
+    expect(encodedTraversalResp).toContain("403 Forbidden");
+    const nullByteResp = await sendRawGet("/%00index.html");
+    expect(nullByteResp).toContain("400 Bad Request");
+
+    // 3e. Límite anti-fuerza bruta en POST /api/session/exchange (máx. 15 fallos / 60 s -> 429)
+    let lastExchangeStatus = 0;
+    for (let i = 0; i < 16; i++) {
+      const attempt = await fetch(`http://127.0.0.1:${port}/api/session/exchange`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ pairCode: "0".repeat(64) })
+      });
+      lastExchangeStatus = attempt.status;
+    }
+    expect(lastExchangeStatus).toBe(429);
 
     // 4. Conflicto de edición concurrente con expectedUpdatedAt obsoleto -> [CONFLICT] sin sobrescribir
     const created = await client.callTool<{
@@ -674,7 +730,11 @@ describe("@openprompter/mcp-server — MCP protocol, canonical store, multi-clie
     // Ticket efímero de un solo uso para WebSocket funciona tras el reinicio y no puede reutilizarse
     const ticketRes = await fetch(`http://127.0.0.1:${newPort}/api/session/ws-ticket`, {
       method: "POST",
-      headers: { Authorization: `Bearer ${sessionToken}` }
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${sessionToken}`
+      },
+      body: "{}"
     });
     expect(ticketRes.status).toBe(200);
     const { ticket } = (await ticketRes.json()) as { ticket: string };

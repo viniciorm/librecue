@@ -1,12 +1,12 @@
 # Estado del Proyecto — OpenPrompter
 
 - **Última actualización:** 2026-12-21
-- **Fase actual:** **Fase 2 aprobada y cerrada (`v0.2.0` en `main`)** — Integración MCP `@openprompter/mcp-server`, Puente Loopback `127.0.0.1` con credenciales de sesión revocables (`BUG-002`), interoperabilidad real verificada con **Google Antigravity** y **OpenAI Codex**, Agent Skill `v0.2.0` y `UX-003` (Lectura continua). Fase 3 en evaluación de propuesta técnica (sin iniciar código).
-- **Hitos publicados (privados):**
-  - `v0.1.0` (Cierre Fase 1 — preservado intacto con su `openprompter.html`, `SHA-256: 139B8C283BDE5C00247DB81D47E3D2AA05D3645863BA5297813F68B4059C2D61`).
-  - `v0.2.0` (Cierre Fase 2 — `PR #2` fusionado en `main` con su `openprompter.html` autónomo actualizado).
-- **Versión vigente:** `0.2.0` (Pre-release privado)
-- **Visibilidad del repositorio:** Privado (`https://github.com/viniciorm/openprompter`)
+- **Fase actual:** **Public Beta `v0.2.0` preparada en `main` (pendiente solo del cambio autorizado de visibilidad `private` → `public`)** — Incluye auditoría completa de historial Git y nombres (`docs/PUBLIC_LAUNCH_AUDIT.md`), endurecimiento adicional del puente `127.0.0.1`, landing pública bilingüe ES/EN (`site/index.html` → `dist/site/`), imagen Open Graph `1200 × 630`, capturas reales en `README.md` y flujos de despliegue gratuito en GitHub Pages / Vercel aislados en `main` para desarrollar la Fase 3 en rama independiente.
+- **Hitos y artefactos preservados con SHA-256 inalterado:**
+  - `v0.1.0` (`openprompter-v0.1.0.html`, `SHA-256: 139B8C283BDE5C00247DB81D47E3D2AA05D3645863BA5297813F68B4059C2D61`).
+  - `v0.2.0` (`openprompter.html` / `openprompter-v0.2.0.html`, `SHA-256: CF2DC346E056E0D460F9641FD75792484A1B7520970E6F051CA04F965A6C154C`).
+- **Versión vigente:** `0.2.0` (Public Beta lista para publicación)
+- **Visibilidad del repositorio:** Privado hasta confirmación final de auditoría y nombre (`https://github.com/viniciorm/openprompter`)
 
 ---
 

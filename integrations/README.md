@@ -8,7 +8,7 @@ El servidor **`@openprompter/mcp-server`** utiliza el SDK oficial vigente (`@mod
 
 ## 1. Instalación y Compilación Local (Windows, macOS y Linux)
 
-Mientras el repositorio permanece privado antes del lanzamiento público (Fase 4), el servidor MCP se ejecuta localmente desde la compilación del monorepo (sin publicar todavía paquetes en npm):
+While running from source during the Public Beta (`v0.2.0`, prior to publishing standalone packages to npm), the MCP server runs locally from the compiled monorepo:
 
 ### Requisitos
 - **Node.js:** `>= 22.12.0` (verificado con Node `v24.11.0`)

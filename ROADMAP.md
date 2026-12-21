@@ -6,9 +6,9 @@
 | :---: | :--- | :--- | :--- |
 | **Fase 0** | Diagnóstico y fundaciones | **Completada** | Auditoría del HTML base, investigación de nombre, arquitectura unificada, CI y repositorio privado. |
 | **Fase 1** | Teleprompter genérico + `openprompter.html` | **Completada (`v0.1.0` en `main`)** | Proyectos y bloques dinámicos, motor de teleprompter y grabación transparente, modos adaptativos (`UX-002`), ES/EN y HTML autónomo funcional. |
-| **Fase 2** | Integración MCP real + Agent Skill + `UX-003` | **Completada (`v0.2.0` en `main`)** | Servidor MCP oficial (`stdio` + puente `127.0.0.1` con sesiones revocables), lectura continua (`UX-003`), Skill portable `v0.2.0` e interoperabilidad verificada entre Google Antigravity, OpenAI Codex y navegador. |
-| **Fase 3** | Funcionalidades avanzadas | En propuesta técnica (sin iniciar código) | Grabación de pantalla, composición de cámara flotante, teleprompter durante demos de software, subtítulos SRT/VTT y biblioteca local de tomas. |
-| **Fase 4** | Lanzamiento público v1.0 | Planificada | Decisión final de marca (`OpenPrompter` vs `LibreCue`), despliegue web público, paquete npm MCP y apertura del repositorio. |
+| **Fase 2** | Integración MCP real + Agent Skill + `UX-003` | **Completada (`v0.2.0` Public Beta en `main`)** | Servidor MCP oficial (`stdio` + puente `127.0.0.1` con sesiones revocables), lectura continua (`UX-003`), Skill portable `v0.2.0`, landing pública ES/EN e interoperabilidad verificada entre Google Antigravity, OpenAI Codex y navegador. |
+| **Fase 3** | Funcionalidades avanzadas | En rama independiente (`feat/phase-3-*`, sin afectar `main`) | Grabación de pantalla, composición de cámara flotante, teleprompter durante demos de software, subtítulos SRT/VTT y biblioteca local de tomas. |
+| **Fase 4** | Lanzamiento estable `v1.0.0` (GA) | Planificada tras Public Beta y Fase 3 | Validación comunitaria en dispositivos físicos móviles/macOS y clientes MCP restantes, publicación en npm y release `v1.0.0`. |
 
 ---
 

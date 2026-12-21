@@ -1,0 +1,74 @@
+name: Deploy Public Beta Site (GitHub Pages)
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages-public-beta"
+  cancel-in-progress: false
+
+jobs:
+  build-site:
+    name: Build Stable Public Beta Site (main)
+    runs-on: ubuntu-latest
+    outputs:
+      pages_enabled: ${{ steps.check_pages.outputs.enabled }}
+    steps:
+      - name: Checkout stable main branch
+        uses: actions/checkout@v4
+
+      - name: Check whether GitHub Pages is active on repository
+        id: check_pages
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          ENABLED=$(gh api "repos/${{ github.repository }}" --jq '.has_pages' 2>/dev/null || echo "false")
+          echo "enabled=${ENABLED}" >> "$GITHUB_OUTPUT"
+          echo "GitHub Pages enabled: ${ENABLED}"
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10.28.0
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "pnpm"
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Verify, build & assemble dist/site (Landing + Web App + Offline HTML)
+        env:
+          PUBLIC_SITE_ORIGIN: "https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}"
+        run: |
+          pnpm run verify
+          node scripts/build-public-site.mjs
+
+      - name: Upload GitHub Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist/site
+
+  deploy:
+    name: Publish to GitHub Pages
+    needs: build-site
+    if: github.ref == 'refs/heads/main' && needs.build-site.outputs.pages_enabled == 'true'
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

@@ -23,6 +23,7 @@
     "test:e2e": "playwright test --project=chromium-desktop",
     "test:e2e:matrix": "playwright test",
     "build": "pnpm --filter @openprompter/core build && pnpm --filter @openprompter/mcp-server build && pnpm --filter @openprompter/web build",
+    "build:site": "pnpm run build && node scripts/build-public-site.mjs",
     "build:singlefile": "pnpm --filter @openprompter/core build && pnpm --filter @openprompter/web build:singlefile",
     "check:singlefile": "node scripts/verify-singlefile.mjs",
     "verify": "pnpm run lint && pnpm run typecheck && pnpm run test && pnpm run build && pnpm run check:singlefile"

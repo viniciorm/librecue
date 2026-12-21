@@ -1,0 +1,1102 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>OpenPrompter — Teleprompter Open Source, Local-First &amp; MCP (Public Beta v0.2.0)</title>
+    <meta
+      name="description"
+      content="Teleprompter gratuito, open source y local-first con grabación de audio/video al ras de la cámara, archivo HTML autónomo sin conexión e integración opcional MCP y Agent Skills."
+    />
+    <meta property="og:type" content="website" />
+    <meta
+      property="og:title"
+      content="OpenPrompter — Teleprompter Open Source, Local-First &amp; MCP (Public Beta v0.2.0)"
+    />
+    <meta
+      property="og:description"
+      content="Lee al ras de tu cámara, graba audio y video localmente sin cuentas ni claves API, descarga un único HTML offline o conecta asistentes de IA mediante MCP."
+    />
+    <meta property="og:url" content="__PUBLIC_SITE_ORIGIN__/" />
+    <meta property="og:image" content="__PUBLIC_SITE_ORIGIN__/og-image.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta
+      property="og:image:alt"
+      content="OpenPrompter Public Beta v0.2.0 — Teleprompter al ras de la cámara, HTML autónomo offline y MCP"
+    />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta
+      name="twitter:title"
+      content="OpenPrompter — Camera-Flush Open Source Teleprompter &amp; MCP (v0.2.0 Beta)"
+    />
+    <meta
+      name="twitter:description"
+      content="Free, local-first teleprompter with audio/video recording, single-file offline HTML download, and optional MCP + Agent Skills."
+    />
+    <meta name="twitter:image" content="__PUBLIC_SITE_ORIGIN__/og-image.png" />
+    <style>
+      :root {
+        --bg: #070b14;
+        --bg-elev: #0f172a;
+        --bg-card: rgba(15, 23, 42, 0.82);
+        --border: rgba(148, 163, 184, 0.22);
+        --border-strong: rgba(56, 189, 248, 0.45);
+        --text: #f8fafc;
+        --muted: #cbd5e1;
+        --subtle: #94a3b8;
+        --accent: #38bdf8;
+        --accent-strong: #0284c7;
+        --green: #34d399;
+        --amber: #fbbf24;
+        --radius: 16px;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      html {
+        scroll-behavior: smooth;
+      }
+
+      body {
+        margin: 0;
+        font-family:
+          -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, Oxygen, Ubuntu, Cantarell,
+          system-ui, sans-serif;
+        background:
+          radial-gradient(circle at 85% 8%, rgba(56, 189, 248, 0.16), transparent 38%),
+          radial-gradient(circle at 12% 35%, rgba(16, 185, 129, 0.11), transparent 36%),
+          var(--bg);
+        color: var(--text);
+        line-height: 1.6;
+      }
+
+      html[data-lang="es"] [data-en] {
+        display: none !important;
+      }
+
+      html[data-lang="en"] [data-es] {
+        display: none !important;
+      }
+
+      a {
+        color: var(--accent);
+        text-decoration: none;
+      }
+
+      a:hover {
+        text-decoration: underline;
+      }
+
+      .container {
+        max-width: 1120px;
+        margin: 0 auto;
+        padding: 0 20px;
+      }
+
+      header.topbar {
+        position: sticky;
+        top: 0;
+        z-index: 40;
+        backdrop-filter: blur(12px);
+        background: rgba(7, 11, 20, 0.86);
+        border-bottom: 1px solid var(--border);
+      }
+
+      .topbar-inner {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 14px;
+        min-height: 64px;
+        flex-wrap: wrap;
+        padding: 10px 0;
+      }
+
+      .brand {
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
+        font-weight: 800;
+        font-size: 1.15rem;
+        color: var(--text);
+        text-decoration: none;
+      }
+
+      .brand-dot {
+        width: 11px;
+        height: 11px;
+        border-radius: 50%;
+        background: linear-gradient(135deg, var(--accent), var(--green));
+        box-shadow: 0 0 12px rgba(56, 189, 248, 0.75);
+      }
+
+      .beta-pill {
+        font-size: 0.73rem;
+        font-weight: 700;
+        padding: 3px 9px;
+        border-radius: 999px;
+        background: rgba(56, 189, 248, 0.14);
+        border: 1px solid var(--border-strong);
+        color: #7dd3fc;
+      }
+
+      .nav-actions {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        flex-wrap: wrap;
+      }
+
+      .nav-links {
+        display: flex;
+        align-items: center;
+        gap: 16px;
+        font-size: 0.92rem;
+        margin-right: 6px;
+      }
+
+      .nav-links a {
+        color: var(--muted);
+      }
+
+      .nav-links a:hover {
+        color: var(--text);
+        text-decoration: none;
+      }
+
+      .lang-switch {
+        display: inline-flex;
+        border: 1px solid var(--border);
+        border-radius: 999px;
+        overflow: hidden;
+        background: var(--bg-elev);
+      }
+
+      .lang-btn {
+        border: 0;
+        background: transparent;
+        color: var(--subtle);
+        font-weight: 700;
+        font-size: 0.8rem;
+        padding: 6px 11px;
+        cursor: pointer;
+      }
+
+      .lang-btn[aria-pressed="true"] {
+        background: rgba(56, 189, 248, 0.22);
+        color: var(--text);
+      }
+
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        padding: 11px 18px;
+        border-radius: 11px;
+        font-weight: 700;
+        font-size: 0.96rem;
+        border: 1px solid var(--border);
+        background: var(--bg-elev);
+        color: var(--text);
+        cursor: pointer;
+        text-decoration: none;
+        transition:
+          transform 0.12s ease,
+          border-color 0.12s ease,
+          background 0.12s ease;
+      }
+
+      .btn:hover {
+        text-decoration: none;
+        border-color: var(--border-strong);
+        transform: translateY(-1px);
+      }
+
+      .btn-primary {
+        background: linear-gradient(135deg, #0284c7, #0ea5e9);
+        border-color: rgba(125, 211, 252, 0.55);
+        color: #ffffff;
+        box-shadow: 0 10px 26px rgba(2, 132, 199, 0.32);
+      }
+
+      .btn-secondary {
+        background: rgba(16, 185, 129, 0.14);
+        border-color: rgba(52, 211, 153, 0.45);
+        color: #a7f3d0;
+      }
+
+      .btn-sm {
+        padding: 7px 13px;
+        font-size: 0.86rem;
+      }
+
+      .hero {
+        padding: 64px 0 44px;
+      }
+
+      .hero-badges {
+        display: flex;
+        gap: 10px;
+        flex-wrap: wrap;
+        margin-bottom: 18px;
+      }
+
+      .tag {
+        font-size: 0.8rem;
+        font-weight: 700;
+        padding: 5px 12px;
+        border-radius: 999px;
+        background: rgba(15, 23, 42, 0.85);
+        border: 1px solid var(--border);
+        color: var(--muted);
+      }
+
+      .tag.green {
+        border-color: rgba(52, 211, 153, 0.42);
+        color: #6ee7b7;
+      }
+
+      h1 {
+        font-size: clamp(2.1rem, 4.5vw, 3.35rem);
+        line-height: 1.1;
+        letter-spacing: -0.025em;
+        margin: 0 0 18px;
+        max-width: 880px;
+      }
+
+      .gradient-text {
+        background: linear-gradient(90deg, #38bdf8, #34d399);
+        -webkit-background-clip: text;
+        -webkit-text-fill-color: transparent;
+      }
+
+      .hero-lead {
+        font-size: 1.14rem;
+        color: var(--muted);
+        max-width: 780px;
+        margin: 0 0 28px;
+      }
+
+      .cta-row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 12px;
+        align-items: center;
+        margin-bottom: 16px;
+      }
+
+      .hash-note {
+        font-size: 0.8rem;
+        color: var(--subtle);
+        font-family: Consolas, "SFMono-Regular", Menlo, monospace;
+        word-break: break-all;
+      }
+
+      .showcase {
+        margin: 34px 0 54px;
+        border-radius: 18px;
+        overflow: hidden;
+        border: 1px solid var(--border);
+        background: var(--bg-elev);
+        box-shadow: 0 24px 55px rgba(0, 0, 0, 0.45);
+      }
+
+      .showcase img {
+        display: block;
+        width: 100%;
+        height: auto;
+      }
+
+      .showcase-caption {
+        padding: 12px 18px;
+        font-size: 0.88rem;
+        color: var(--subtle);
+        border-top: 1px solid var(--border);
+        display: flex;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 8px;
+      }
+
+      section {
+        padding: 36px 0;
+        border-top: 1px solid rgba(148, 163, 184, 0.12);
+      }
+
+      h2 {
+        font-size: 1.65rem;
+        margin: 0 0 12px;
+        letter-spacing: -0.015em;
+      }
+
+      .section-intro {
+        color: var(--muted);
+        margin: 0 0 24px;
+        max-width: 780px;
+      }
+
+      .grid-2 {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+        gap: 18px;
+      }
+
+      .grid-4 {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(235px, 1fr));
+        gap: 16px;
+      }
+
+      .card {
+        background: var(--bg-card);
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        padding: 20px;
+      }
+
+      .card h3 {
+        margin: 0 0 8px;
+        font-size: 1.08rem;
+      }
+
+      .card p {
+        margin: 0;
+        color: var(--muted);
+        font-size: 0.94rem;
+      }
+
+      pre {
+        background: #050811;
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        padding: 14px 16px;
+        overflow-x: auto;
+        font-size: 0.85rem;
+        line-height: 1.5;
+        color: #e2e8f0;
+        font-family: Consolas, "SFMono-Regular", Menlo, monospace;
+        margin: 12px 0 0;
+      }
+
+      code {
+        font-family: Consolas, "SFMono-Regular", Menlo, monospace;
+        font-size: 0.88em;
+        background: rgba(15, 23, 42, 0.9);
+        padding: 2px 6px;
+        border-radius: 6px;
+        border: 1px solid rgba(148, 163, 184, 0.18);
+      }
+
+      pre code {
+        background: transparent;
+        padding: 0;
+        border: 0;
+      }
+
+      .shot-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(310px, 1fr));
+        gap: 18px;
+      }
+
+      .shot-card {
+        background: var(--bg-card);
+        border: 1px solid var(--border);
+        border-radius: 14px;
+        overflow: hidden;
+      }
+
+      .shot-card img {
+        width: 100%;
+        height: auto;
+        display: block;
+      }
+
+      .shot-card figcaption {
+        padding: 11px 14px;
+        font-size: 0.87rem;
+        color: var(--muted);
+        border-top: 1px solid var(--border);
+      }
+
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 0.91rem;
+        background: var(--bg-card);
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        overflow: hidden;
+      }
+
+      th,
+      td {
+        text-align: left;
+        padding: 11px 14px;
+        border-bottom: 1px solid var(--border);
+        vertical-align: top;
+      }
+
+      th {
+        background: rgba(15, 23, 42, 0.95);
+        color: var(--text);
+        font-weight: 700;
+      }
+
+      .status-ok {
+        color: var(--green);
+        font-weight: 700;
+      }
+
+      .status-pending {
+        color: var(--amber);
+        font-weight: 700;
+      }
+
+      ul.clean-list {
+        margin: 10px 0 0;
+        padding-left: 18px;
+        color: var(--muted);
+        font-size: 0.94rem;
+      }
+
+      ul.clean-list li {
+        margin-bottom: 6px;
+      }
+
+      footer {
+        padding: 36px 0 56px;
+        border-top: 1px solid var(--border);
+        color: var(--subtle);
+        font-size: 0.88rem;
+      }
+
+      @media (max-width: 720px) {
+        .nav-links {
+          display: none;
+        }
+        .hero {
+          padding-top: 38px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="container topbar-inner">
+        <a class="brand" href="#top">
+          <span class="brand-dot" aria-hidden="true"></span>
+          <span>OpenPrompter</span>
+          <span class="beta-pill">Public Beta v0.2.0</span>
+        </a>
+        <div class="nav-actions">
+          <nav class="nav-links" aria-label="Primary">
+            <a href="#modes"><span data-es>Modalidades</span><span data-en>Access Modes</span></a>
+            <a href="#mcp">MCP &amp; Skills</a>
+            <a href="#status"><span data-es>Compatibilidad</span><span data-en>Compatibility</span></a>
+            <a href="#docs"><span data-es>Documentación</span><span data-en>Docs</span></a>
+            <a href="#contribute"><span data-es>Contribuir</span><span data-en>Contribute</span></a>
+          </nav>
+          <div class="lang-switch" role="group" aria-label="Language selector">
+            <button type="button" class="lang-btn" id="btn-es" aria-pressed="true">ES</button>
+            <button type="button" class="lang-btn" id="btn-en" aria-pressed="false">EN</button>
+          </div>
+          <a class="btn btn-primary btn-sm" href="./app/">
+            <span data-es>Abrir teleprompter</span>
+            <span data-en>Open teleprompter</span>
+          </a>
+        </div>
+      </div>
+    </header>
+
+    <main id="top" class="container">
+      <div class="hero">
+        <div class="hero-badges">
+          <span class="tag green">MIT Open Source</span>
+          <span class="tag">
+            <span data-es>100 % Local-First &bull; Sin registro ni claves API</span>
+            <span data-en>100% Local-First &bull; No sign-up or API keys</span>
+          </span>
+          <span class="tag">Web + Offline HTML + MCP</span>
+        </div>
+
+        <h1>
+          <span data-es>
+            Lee <span class="gradient-text">al ras de tu cámara</span> y graba sin perder la mirada natural.
+          </span>
+          <span data-en>
+            Read <span class="gradient-text">flush with your camera</span> and record with natural eye contact.
+          </span>
+        </h1>
+
+        <p class="hero-lead">
+          <span data-es>
+            <strong>OpenPrompter</strong> es un teleprompter gratuito, open source y local-first con estudio de
+            grabación de audio y video integrado. Funciona directamente en tu navegador, como un único archivo
+            <code>openprompter.html</code> sin conexión a Internet, o conectado opcionalmente a tus asistentes de IA
+            mediante <strong>Model Context Protocol (MCP)</strong> y <strong>Agent Skills</strong>.
+          </span>
+          <span data-en>
+            <strong>OpenPrompter</strong> is a free, open-source, local-first teleprompter with built-in audio and
+            video recording. Run it directly in your browser, download a single self-contained
+            <code>openprompter.html</code> file that works 100% offline, or optionally connect AI assistants via
+            <strong>Model Context Protocol (MCP)</strong> and <strong>Agent Skills</strong>.
+          </span>
+        </p>
+
+        <div class="cta-row">
+          <a class="btn btn-primary" href="./app/">
+            <span data-es>&#9654; Abrir teleprompter web</span>
+            <span data-en>&#9654; Open web teleprompter</span>
+          </a>
+          <a class="btn btn-secondary" href="./openprompter.html" download="openprompter.html">
+            <span data-es>&#8681; Descargar HTML autónomo (Offline)</span>
+            <span data-en>&#8681; Download standalone HTML (Offline)</span>
+          </a>
+          <a
+            class="btn"
+            href="https://github.com/viniciorm/openprompter"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            <span>GitHub (MIT)</span>
+          </a>
+          <a
+            class="btn"
+            href="https://github.com/viniciorm/openprompter/releases/tag/v0.2.0"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            <span>Release v0.2.0</span>
+          </a>
+        </div>
+
+        <div class="hash-note">
+          <span data-es>SHA-256 verificado (<code>openprompter.html</code> v0.2.0):</span>
+          <span data-en>Verified SHA-256 (<code>openprompter.html</code> v0.2.0):</span>
+          __STANDALONE_SHA256__
+        </div>
+
+        <figure class="showcase">
+          <img
+            src="./screenshots/01-notebook-continuous-reading.png"
+            alt="OpenPrompter Notebook Mode camera-flush continuous reading"
+            loading="eager"
+          />
+          <figcaption class="showcase-caption">
+            <span data-es>
+              <strong>Modo Notebook (UX-002 + UX-003):</strong> primera línea a menos de 20 px del borde superior,
+              lectura continua sin pausas por títulos/notas y vista previa flotante sin audio en parlantes.
+            </span>
+            <span data-en>
+              <strong>Notebook Mode (UX-002 + UX-003):</strong> first spoken line within 20 px of the top edge,
+              continuous reading without title/note gaps, and muted floating camera preview.
+            </span>
+          </figcaption>
+        </figure>
+      </div>
+
+      <section id="modes">
+        <h2>
+          <span data-es>Cuatro modalidades desde una misma base de código</span>
+          <span data-en>Four access modes from a single codebase</span>
+        </h2>
+        <p class="section-intro">
+          <span data-es>
+            Ninguna función esencial de lectura, edición o grabación depende de inteligencia artificial, servidores
+            externos ni cuentas de usuario.
+          </span>
+          <span data-en>
+            No core reading, scripting, or recording feature depends on AI services, external servers, or user accounts.
+          </span>
+        </p>
+
+        <div class="grid-4">
+          <div class="card">
+            <h3>
+              <span data-es>1. Aplicación Web</span>
+              <span data-en>1. Web Application</span>
+            </h3>
+            <p>
+              <span data-es>
+                Abre <a href="./app/">OpenPrompter Web</a> al instante en notebooks, escritorios o celulares con 6
+                distribuciones adaptativas, diagnósticos reales del sensor y guardado local en IndexedDB.
+              </span>
+              <span data-en>
+                Launch <a href="./app/">OpenPrompter Web</a> instantly on laptops, desktops, or phones with 6 adaptive
+                layouts, honest sensor diagnostics, and local IndexedDB storage.
+              </span>
+            </p>
+          </div>
+
+          <div class="card">
+            <h3>
+              <span data-es>2. HTML Autónomo Offline</span>
+              <span data-en>2. Offline Standalone HTML</span>
+            </h3>
+            <p>
+              <span data-es>
+                Descarga <a href="./openprompter.html" download="openprompter.html"><code>openprompter.html</code></a>
+                (~267 KB): un único archivo sin CDNs ni conexiones automáticas de red que puedes abrir con doble clic o
+                compartir por correo o mensajería.
+              </span>
+              <span data-en>
+                Download <a href="./openprompter.html" download="openprompter.html"><code>openprompter.html</code></a>
+                (~267 KB): a single file with zero CDNs and zero automatic network calls that runs offline via
+                double-click.
+              </span>
+            </p>
+          </div>
+
+          <div class="card">
+            <h3>
+              <span data-es>3. Servidor MCP Local</span>
+              <span data-en>3. Local MCP Server</span>
+            </h3>
+            <p>
+              <span data-es>
+                Conecta asistentes compatibles a tu almacén local mediante <code>stdio</code> y puente autenticado
+                exclusivo en <code>127.0.0.1</code>. Cámara y grabación permanecen siempre bajo control humano físico.
+              </span>
+              <span data-en>
+                Connect compatible AI clients to your local project store via <code>stdio</code> and an authenticated
+                <code>127.0.0.1</code> bridge. Camera, mic, and recording always require direct human clicks.
+              </span>
+            </p>
+          </div>
+
+          <div class="card">
+            <h3>4. Agent Skill Portable</h3>
+            <p>
+              <span data-es>
+                Estándar abierto <code>agentskills.io</code> (<code>skills/openprompter/SKILL.md</code>) para estructurar
+                pitches, demos y guiones naturales por duración objetivo, con o sin servidor MCP.
+              </span>
+              <span data-en>
+                Open <code>agentskills.io</code> specification (<code>skills/openprompter/SKILL.md</code>) teaching AI
+                assistants to craft spoken scripts, pitches, and demos timed to target durations — with or without MCP.
+              </span>
+            </p>
+          </div>
+        </div>
+
+        <div class="shot-grid" style="margin-top: 22px">
+          <figure class="shot-card">
+            <img
+              src="./screenshots/02-studio-mcp-diagnostics.png"
+              alt="OpenPrompter Recording Studio and sensor diagnostics"
+              loading="lazy"
+            />
+            <figcaption>
+              <span data-es>
+                <strong>Estudio de grabación:</strong> formatos 16:9, 9:16, 1:1 y personalizado, vúmetro sin retorno a
+                parlantes y diagnóstico transparente (Solicitado vs. Sensor físico vs. Salida).
+              </span>
+              <span data-en>
+                <strong>Recording Studio:</strong> 16:9, 9:16, 1:1 &amp; custom aspect ratios, zero-feedback mic meter,
+                and honest Requested vs. Actual Sensor vs. Output diagnostics.
+              </span>
+            </figcaption>
+          </figure>
+
+          <figure class="shot-card">
+            <img
+              src="./screenshots/03-script-editor-blocks.png"
+              alt="OpenPrompter block script editor and duration calculator"
+              loading="lazy"
+            />
+            <figcaption>
+              <span data-es>
+                <strong>Editor por bloques:</strong> estimación de duración hablada (excluyendo títulos y notas
+                escénicas), importación/exportación JSON y Markdown, y plantillas ES/EN.
+              </span>
+              <span data-en>
+                <strong>Block Script Editor:</strong> spoken duration estimation (excluding block titles &amp; stage
+                notes), JSON/Markdown import &amp; export, and ES/EN templates.
+              </span>
+            </figcaption>
+          </figure>
+        </div>
+      </section>
+
+      <section id="mcp">
+        <h2>
+          <span data-es>Instalación MCP y Agent Skill (Opcional)</span>
+          <span data-en>MCP &amp; Agent Skill Installation (Optional)</span>
+        </h2>
+        <p class="section-intro">
+          <span data-es>
+            Durante la Public Beta <code>v0.2.0</code>, el servidor <code>@openprompter/mcp-server</code> se compila y
+            ejecuta localmente desde el repositorio (Node.js &ge; 22.12 y <code>pnpm</code> &ge; 10), sincronizando en
+            tiempo real con el navegador en <code>127.0.0.1:43110</code> e impidiendo modificar el guion durante una
+            grabación activa.
+          </span>
+          <span data-en>
+            During Public Beta <code>v0.2.0</code>, <code>@openprompter/mcp-server</code> builds and runs locally from
+            source (Node.js &ge; 22.12 and <code>pnpm</code> &ge; 10), syncing live with your browser on
+            <code>127.0.0.1:43110</code> while locking spoken text during active recordings.
+          </span>
+        </p>
+
+        <div class="grid-2">
+          <div class="card">
+            <h3>
+              <span data-es>1. Compilar y registrar el servidor MCP</span>
+              <span data-en>1. Build &amp; register the MCP server</span>
+            </h3>
+            <p>
+              <span data-es>Clona el repositorio, compila una vez y apunta tu cliente MCP a <code>dist/index.js</code>:</span>
+              <span data-en>Clone the repo, build once, and point your MCP client to <code>dist/index.js</code>:</span>
+            </p>
+            <pre><code>git clone https://github.com/viniciorm/openprompter.git
+cd openprompter
+pnpm install &amp;&amp; pnpm run build</code></pre>
+            <pre><code>{
+  "mcpServers": {
+    "openprompter": {
+      "command": "node",
+      "args": ["&lt;ABSOLUTE_PATH_TO_REPO&gt;/packages/mcp-server/dist/index.js"],
+      "env": {
+        "OPENPROMPTER_BIND_HOST": "127.0.0.1",
+        "OPENPROMPTER_PORT": "43110"
+      }
+    }
+  }
+}</code></pre>
+          </div>
+
+          <div class="card">
+            <h3>
+              <span data-es>2. Usar la Agent Skill (con o sin MCP)</span>
+              <span data-en>2. Use the Agent Skill (with or without MCP)</span>
+            </h3>
+            <p>
+              <span data-es>
+                La Skill <a href="https://github.com/viniciorm/openprompter/blob/main/skills/openprompter/SKILL.md" target="_blank" rel="noopener noreferrer"><code>skills/openprompter/SKILL.md</code></a>
+                se autodescubre en el repositorio (<code>.agents/skills.json</code>) o puede vincularse globalmente:
+              </span>
+              <span data-en>
+                The <a href="https://github.com/viniciorm/openprompter/blob/main/skills/openprompter/SKILL.md" target="_blank" rel="noopener noreferrer"><code>skills/openprompter/SKILL.md</code></a>
+                skill is auto-discovered in-repo (<code>.agents/skills.json</code>) or can be linked globally:
+              </span>
+            </p>
+            <pre><code># Google Antigravity
+~/.gemini/config/skills/openprompter
+
+# OpenAI Codex CLI &amp; Desktop
+~/.codex/skills/openprompter</code></pre>
+            <p style="margin-top: 12px">
+              <span data-es>
+                <strong>¿Usas ChatGPT Web, Claude Web o Gemini sin MCP?</strong> Adjunta
+                <code>SKILL.md</code> o usa el botón <em>«Pegar guion / IA»</em> dentro del teleprompter para importar
+                Markdown o JSON directamente en <code>openprompter.html</code>.
+              </span>
+              <span data-en>
+                <strong>Using ChatGPT Web, Claude Web, or Gemini without MCP?</strong> Attach
+                <code>SKILL.md</code> or click <em>“Paste script / AI”</em> inside the teleprompter to import Markdown
+                or JSON directly into <code>openprompter.html</code>.
+              </span>
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <section id="status">
+        <h2>
+          <span data-es>Plataformas verificadas y limitaciones de esta Public Beta</span>
+          <span data-en>Verified platforms &amp; Public Beta limitations</span>
+        </h2>
+        <p class="section-intro">
+          <span data-es>
+            Publicamos con transparencia estricta: diferenciamos lo que ya fue probado con ejecución real de aquello que
+            está documentado y pendiente de validación comunitaria antes de <code>v1.0.0</code>.
+          </span>
+          <span data-en>
+            We report compatibility strictly based on evidence: distinguishing end-to-end verified environments from
+            documented configurations awaiting real-device testing prior to <code>v1.0.0</code>.
+          </span>
+        </p>
+
+        <div style="overflow-x: auto; margin-bottom: 18px">
+          <table>
+            <thead>
+              <tr>
+                <th>
+                  <span data-es>Plataforma / Integración</span>
+                  <span data-en>Platform / Integration</span>
+                </th>
+                <th>
+                  <span data-es>Estado en v0.2.0 Beta</span>
+                  <span data-en>v0.2.0 Beta Status</span>
+                </th>
+                <th>
+                  <span data-es>Alcance comprobado</span>
+                  <span data-en>Verified Scope</span>
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>Windows 11 + Chrome / Edge / Chromium</strong></td>
+                <td class="status-ok">
+                  <span data-es>Verificada (Hardware real + E2E)</span>
+                  <span data-en>Verified (Physical hardware + E2E)</span>
+                </td>
+                <td>
+                  <span data-es>Cámara, micrófono y parlantes reales, Modo Notebook (&lt;20 px), grabación video/audio, recuperación IndexedDB y <code>openprompter.html</code> offline (<code>file://</code>).</span>
+                  <span data-en>Physical camera, mic &amp; speakers, Notebook Mode (&lt;20 px), audio/video capture, IndexedDB crash recovery, and offline <code>openprompter.html</code> (<code>file://</code>).</span>
+                </td>
+              </tr>
+              <tr>
+                <td><strong>Google Antigravity &amp; OpenAI Codex (MCP + Skill)</strong></td>
+                <td class="status-ok">
+                  <span data-es>Verificada (Ejecución real multi-cliente)</span>
+                  <span data-en>Verified (Live multi-client execution)</span>
+                </td>
+                <td>
+                  <span data-es>Sincronización bidireccional simultánea Líder/Proxy en <code>127.0.0.1:43110</code>, reconexión tras reinicios, resolución de conflictos y bloqueo de guion durante grabación activa.</span>
+                  <span data-en>Simultaneous Leader/Proxy bidirectional sync on <code>127.0.0.1:43110</code>, session persistence across restarts, conflict resolution, and active-recording script lock.</span>
+                </td>
+              </tr>
+              <tr>
+                <td><strong>Firefox &amp; WebKit Desktop + Emulación Móvil (Playwright)</strong></td>
+                <td class="status-ok">
+                  <span data-es>Verificada en suite automatizada</span>
+                  <span data-en>Verified in automated E2E matrix</span>
+                </td>
+                <td>
+                  <span data-es>Lectura, perfiles adaptativos vertical/horizontal, importación/exportación y aislamiento offline.</span>
+                  <span data-en>Teleprompter layouts, portrait/landscape orientation continuity, import/export, and offline isolation.</span>
+                </td>
+              </tr>
+              <tr>
+                <td><strong>Claude Code, Claude Desktop, Cursor &amp; VS Code (MCP)</strong></td>
+                <td class="status-pending">
+                  <span data-es>Documentada — Pendiente de prueba interactiva</span>
+                  <span data-en>Documented — Pending live client test</span>
+                </td>
+                <td>
+                  <span data-es>Plantillas oficiales listas en <code>integrations/</code> sobre el mismo protocolo <code>stdio</code> estándar; aún no validadas manualmente en esas interfaces.</span>
+                  <span data-en>Config templates included in <code>integrations/</code> over standard <code>stdio</code> JSON-RPC; awaiting manual validation in those host apps.</span>
+                </td>
+              </tr>
+              <tr>
+                <td><strong>Android, iOS/iPadOS y macOS Safari en hardware físico</strong></td>
+                <td class="status-pending">
+                  <span data-es>Pendiente de validación en dispositivos físicos</span>
+                  <span data-en>Pending physical device validation</span>
+                </td>
+                <td>
+                  <span data-es>Validado en emulación Playwright WebKit/Chromium; requiere pruebas con cámaras físicas móviles y Safari Fullscreen/MediaRecorder reales.</span>
+                  <span data-en>Validated in Playwright WebKit/Chromium emulation; physical mobile camera, notch, and Safari MediaRecorder testing is open for Beta feedback.</span>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="card">
+          <h3>
+            <span data-es>Limitaciones conocidas de la Beta v0.2.0</span>
+            <span data-en>Known v0.2.0 Beta limitations</span>
+          </h3>
+          <ul class="clean-list">
+            <li>
+              <span data-es><strong>Restricciones de <code>file://</code> según navegador:</strong> algunos navegadores móviles o modos estrictos (Safari / visores <code>content://</code>) limitan cámara o <code>IndexedDB</code> al abrir archivos locales; en esos casos usa la versión Web HTTPS o exporta tus guiones en JSON.</span>
+              <span data-en><strong>Browser <code>file://</code> restrictions:</strong> strict browser modes or mobile file viewers (<code>content://</code> / Safari) may restrict camera permissions or <code>IndexedDB</code> on local files; use the hosted HTTPS Web app or JSON export when needed.</span>
+            </li>
+            <li>
+              <span data-es><strong>Toma activa reciente:</strong> la versión <code>v0.2.0</code> conserva y recupera la toma activa/reciente para descarga inmediata (WebM / MP4 según soporte nativo del navegador); la biblioteca histórica multi-toma, grabación de pantalla y subtítulos SRT/VTT forman parte de la Fase 3.</span>
+              <span data-en><strong>Single active take storage:</strong> <code>v0.2.0</code> preserves and recovers the active/most recent take for download (native browser WebM / MP4); multi-take library, screen recording, and SRT/VTT captions are planned for Phase 3.</span>
+            </li>
+            <li>
+              <span data-es><strong>Distribución MCP desde código fuente:</strong> el paquete npm aún no se ha publicado en el registro público mientras se cierra la validación comunitaria de la Beta.</span>
+              <span data-en><strong>Source-built MCP server:</strong> npm registry packages are not yet published while community Beta feedback is collected.</span>
+            </li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="docs">
+        <h2>
+          <span data-es>Documentación técnica</span>
+          <span data-en>Technical documentation</span>
+        </h2>
+        <div class="grid-4">
+          <a
+            class="card"
+            href="https://github.com/viniciorm/openprompter/blob/main/README.md"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            <h3>README &amp; Quickstart</h3>
+            <p>
+              <span data-es>Guía general, modos de uso, atajos de teclado y ejecución local.</span>
+              <span data-en>Overview, usage modes, keyboard shortcuts, and local setup.</span>
+            </p>
+          </a>
+          <a
+            class="card"
+            href="https://github.com/viniciorm/openprompter/blob/main/integrations/README.md"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            <h3>
+              <span data-es>Guía MCP y Asistentes</span>
+              <span data-en>MCP &amp; AI Clients Guide</span>
+            </h3>
+            <p>
+              <span data-es>Configuración paso a paso, matriz honesta de clientes y revocación de sesiones.</span>
+              <span data-en>Step-by-step client configs, verification matrix, and session revocation.</span>
+            </p>
+          </a>
+          <a
+            class="card"
+            href="https://github.com/viniciorm/openprompter/blob/main/docs/EXCHANGE_FORMAT.md"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            <h3>
+              <span data-es>Formato de Intercambio</span>
+              <span data-en>Exchange Format</span>
+            </h3>
+            <p>
+              <span data-es>Esquema <code>openprompter.project.v1</code> JSON y Markdown con frontmatter.</span>
+              <span data-en><code>openprompter.project.v1</code> JSON schema and Markdown frontmatter spec.</span>
+            </p>
+          </a>
+          <a
+            class="card"
+            href="https://github.com/viniciorm/openprompter/blob/main/SECURITY.md"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            <h3>
+              <span data-es>Seguridad y Privacidad</span>
+              <span data-en>Security &amp; Privacy</span>
+            </h3>
+            <p>
+              <span data-es>Frontera local-first, defensa del puente <code>127.0.0.1</code> y reporte responsable.</span>
+              <span data-en>Local-first guarantees, <code>127.0.0.1</code> bridge defenses, and vulnerability reporting.</span>
+            </p>
+          </a>
+        </div>
+      </section>
+
+      <section id="contribute">
+        <h2>
+          <span data-es>Reportar errores y contribuir</span>
+          <span data-en>Report bugs &amp; contribute</span>
+        </h2>
+        <p class="section-intro">
+          <span data-es>
+            OpenPrompter es software libre bajo licencia MIT. Buscamos especialmente reportes de prueba en dispositivos
+            físicos Android, iOS y macOS, así como validaciones MCP en Claude Desktop, Claude Code, Cursor y VS Code.
+          </span>
+          <span data-en>
+            OpenPrompter is MIT-licensed free software. We especially welcome test reports on physical Android, iOS, and
+            macOS devices, plus MCP client validations on Claude Desktop, Claude Code, Cursor, and VS Code.
+          </span>
+        </p>
+        <div class="cta-row">
+          <a
+            class="btn"
+            href="https://github.com/viniciorm/openprompter/issues"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            <span data-es>Reportar un error (GitHub Issues)</span>
+            <span data-en>Report a bug (GitHub Issues)</span>
+          </a>
+          <a
+            class="btn"
+            href="https://github.com/viniciorm/openprompter/blob/main/CONTRIBUTING.md"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            <span data-es>Guía para contribuir (CONTRIBUTING.md)</span>
+            <span data-en>Contribution guide (CONTRIBUTING.md)</span>
+          </a>
+          <a
+            class="btn"
+            href="https://github.com/viniciorm/openprompter/blob/main/ROADMAP.md"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            <span>Roadmap (Fase 3)</span>
+          </a>
+        </div>
+      </section>
+    </main>
+
+    <footer>
+      <div class="container">
+        <p style="margin: 0 0 6px">
+          <strong>OpenPrompter Public Beta v0.2.0</strong> &bull;
+          <a href="https://github.com/viniciorm/openprompter/blob/main/LICENSE">MIT License</a> &bull;
+          <a href="https://github.com/viniciorm/openprompter">github.com/viniciorm/openprompter</a>
+        </p>
+        <p style="margin: 0">
+          <span data-es>
+            Proyecto open source independiente, sin cuentas, sin telemetría y sin afiliación con aplicaciones móviles
+            comerciales homónimas.
+          </span>
+          <span data-en>
+            Independent open-source project with zero accounts, zero telemetry, and no affiliation with third-party
+            mobile apps of a similar name.
+          </span>
+        </p>
+      </div>
+    </footer>
+
+    <script>
+      (() => {
+        const root = document.documentElement;
+        const btnEs = document.getElementById("btn-es");
+        const btnEn = document.getElementById("btn-en");
+        const storageKey = "openprompter.landing.lang";
+
+        function applyLang(lang, persist) {
+          const normalized = lang === "en" ? "en" : "es";
+          root.setAttribute("lang", normalized);
+          root.setAttribute("data-lang", normalized);
+          if (btnEs && btnEn) {
+            btnEs.setAttribute("aria-pressed", String(normalized === "es"));
+            btnEn.setAttribute("aria-pressed", String(normalized === "en"));
+          }
+          if (persist) {
+            try {
+              localStorage.setItem(storageKey, normalized);
+            } catch {
+              // Ignore storage restrictions
+            }
+          }
+        }
+
+        let initial = "es";
+        try {
+          const params = new URLSearchParams(window.location.search);
+          const q = params.get("lang");
+          const saved = localStorage.getItem(storageKey);
+          if (q === "en" || q === "es") {
+            initial = q;
+          } else if (saved === "en" || saved === "es") {
+            initial = saved;
+          } else if (navigator.language && !navigator.language.toLowerCase().startsWith("es")) {
+            initial = "en";
+          }
+        } catch {
+          // Keep default ES
+        }
+
+        applyLang(initial, false);
+        if (btnEs) btnEs.addEventListener("click", () => applyLang("es", true));
+        if (btnEn) btnEn.addEventListener("click", () => applyLang("en", true));
+      })();
+    </script>
+  </body>
+</html>
