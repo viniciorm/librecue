@@ -20,15 +20,19 @@
 | Diagnóstico transparente (`Solicitado` vs. `Sensor físico real` vs. `Salida efectiva`) + alerta de reescalado | Fase 1 | **Verificado** | `buildMediaDiagnostics` en `@openprompter/core` + prueba E2E verificando `upscale-warning` |
 | Aislamiento de audio en vivo sin monitoreo por parlantes (`BUG-001`) + liberación al detener/cancelar | Fase 1 | **Verificado (Cerrado)** | Validado manualmente con hardware físico + prueba E2E `BUG-001 regression` |
 | Lectura pegada al borde superior de cámara, guía ajustable, modo compacto y barra inferior plegable sin saltos (`UX-001`) | Fase 1 | **Verificado** | `ADR-011`, prueba E2E `UX-001 regression` (`0 px` de salto, `<= 12 px` bajo tira superior y persistencia) |
+| Modos de lectura adaptativos (`Automático`, `Estándar`, `Notebook` `< 20 px`, `Celular` vertical/horizontal, `Escritorio`, `Teleprompter físico`), perfiles dispositivo/proyecto y parámetros MCP/IA (`UX-002`) | Fase 1 | **Verificado** | `ADR-012`, `packages/core/src/layout-profiles.ts`, primera línea hablada a `10.0 px` del borde superior en `Notebook`, continuidad lógica por párrafo y pruebas E2E multi-navegador |
 | Recuperación de grabación interrumpida con verificación real de reproducibilidad (`verifyMediaBlobPlayable`) y confirmación explícita de guardado | Fase 1 | **Verificado** | `apps/web/src/storage.ts` y prueba E2E de recarga abrupta en mitad de grabación |
-| Archivo único autónomo `openprompter.html` (`195 KB` / `56 KB` gzip, 0 CDNs, offline `file://`) + descarga desde Web | Fase 1 | **Verificado** | `scripts/verify-singlefile.mjs` + prueba Playwright `context.setOffline(true)` sobre `file://` con `0` solicitudes externas |
+| Archivo único autónomo `openprompter.html` (`~238 KB` / `~64 KB` gzip, 0 CDNs, offline `file://`) + descarga desde Web | Fase 1 | **Verificado** | `scripts/verify-singlefile.mjs` + prueba Playwright `context.setOffline(true)` sobre `file://` con `0` solicitudes externas |
 | Internacionalización Español / Inglés persistente | Fase 1 | **Verificado** | `apps/web/src/i18n.ts` + prueba E2E de cambio de idioma |
 | Servidor MCP operativo (`@openprompter/mcp-server`) y puente `127.0.0.1` | Fase 2 | **Pendiente** | Contratos en `packages/mcp-server/src/contracts.ts` y diseño en `docs/MCP_DESIGN.md` |
 | Biblioteca histórica multi-toma, subtítulos SRT/VTT, grabación de pantalla, PiP | Fase 3 | **Postergado** | Registrado en `ROADMAP.md` |
 
 ---
 
-## 2. Matriz de Compatibilidad Real (Cierre de Fase 1)
+## 2. Matriz de Compatibilidad Real y Conteo Exacto de Pruebas (Cierre `UX-002`)
+
+- **Pruebas unitarias (`Vitest`, `@openprompter/core`):** **15 ejecutadas · 15 aprobadas · 0 omitidas · 0 fallidas.**
+- **Matriz E2E (`Playwright`, 7 entornos × 13 especificaciones = 91 casos totales):** **73 ejecutadas y aprobadas · 18 omitidas · 0 fallidas.** *(Las 18 pruebas omitidas corresponden exclusivamente a las 6 pruebas de captura multimedia `MediaRecorder` con stream de hardware sintético en `firefox-desktop`, `webkit-desktop` y `mobile-ios` —6 × 3 = 18—, dado que los flags `--use-fake-device-for-media-stream` son exclusivos del motor Chromium en automatización headless; nunca se contabilizan como aprobadas).*
 
 Se distingue explícitamente entre **ejecución automatizada real sobre binarios/motores**, **dispositivos multimedia simulados** y **hardware físico no disponible en el entorno de pruebas**:
 

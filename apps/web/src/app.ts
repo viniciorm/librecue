@@ -3,25 +3,35 @@ import {
   addScriptBlock,
   buildRecordingFilename,
   type CaptureMode,
+  type ConcreteLayoutMode,
   calculateTargetDimensions,
   createEmptyProject,
+  type DeviceLayoutProfilesMap,
   duplicateScriptBlock,
   estimateProjectDuration,
   exportProjectToJson,
   exportProjectToMarkdown,
   type FrameRatePreset,
   generateId,
+  getDefaultProfileForMode,
   getTemplatesForLocale,
+  type HorizontalAlign,
+  importProjectBundleFromJson,
   importProjectFromJson,
   importProjectFromTextOrMarkdown,
+  type LayoutMode,
+  type LayoutProfile,
   type MediaStreamDiagnostics,
   moveScriptBlock,
+  type PreviewPosition,
   type Project,
   paragraphsToEditableText,
   type QualityTier,
   removeScriptBlock,
+  resolveAutoLayoutMode,
   type SupportedLocale,
   splitTextToParagraphs,
+  type TeleprompterPreferences,
   updateRecordingConfig,
   updateScriptBlock,
   updateTeleprompterPreferences
@@ -69,6 +79,14 @@ export class OpenPrompterApp {
   private showPasteAiModal = false;
   private toastMessage: string | null = null;
   private saveDebounceTimer: ReturnType<typeof setTimeout> | null = null;
+  private prefsSaveDebounceTimer: ReturnType<typeof setTimeout> | null = null;
+  private resizeDebounceTimer: ReturnType<typeof setTimeout> | null = null;
+
+  private preferredLayoutMode: LayoutMode = "auto";
+  private deviceProfiles: DeviceLayoutProfilesMap = {};
+  private lastResolvedConcreteMode: ConcreteLayoutMode = "notebook";
+  private lastIsLandscapeViewport = true;
+  private lastWasWideDesktopCorridor = true;
 
   // Elementos multimedia persistentes para no interrumpir stream entre Configuración y Grabación Activa
   private readonly hiddenSourceVideo: HTMLVideoElement;
@@ -79,6 +97,7 @@ export class OpenPrompterApp {
   private wakeLockPillEl: HTMLElement | null = null;
   private prompterContentEl: HTMLElement | null = null;
   private prompterGuideEl: HTMLElement | null = null;
+  private prompterScrollerEl: HTMLElement | null = null;
 
   constructor(root: HTMLElement) {
     this.root = root;
@@ -241,6 +260,8 @@ export class OpenPrompterApp {
 
     const prefs = await this.storage.loadPreferences(browserDefaultLocale);
     this.locale = prefs.locale;
+    this.preferredLayoutMode = prefs.preferredLayoutMode;
+    this.deviceProfiles = { ...prefs.deviceProfiles };
     document.documentElement.lang = this.locale;
 
     let loadedProjects = await this.storage.loadProjects();
@@ -249,7 +270,13 @@ export class OpenPrompterApp {
       const tpl =
         getTemplatesForLocale(this.locale).find((item) => item.id === seedTemplateId) ??
         getTemplatesForLocale(this.locale)[0];
-      const initialProject = tpl ? tpl.build() : createEmptyProject({ locale: this.locale });
+      const baseSeed = tpl ? tpl.build() : createEmptyProject({ locale: this.locale });
+      const initialConcrete = this.resolveConcreteLayoutMode(this.preferredLayoutMode);
+      const initialProject = this.applyProfileToProject(
+        baseSeed,
+        this.preferredLayoutMode,
+        this.getEffectiveProfileForMode(initialConcrete)
+      );
       await this.storage.saveProject(initialProject);
       loadedProjects = [initialProject];
     }
@@ -259,6 +286,9 @@ export class OpenPrompterApp {
     const active = preferred ?? loadedProjects[0] ?? createEmptyProject({ locale: this.locale });
     this.activeProjectId = active.id;
     this.selectedBlockId = active.script.blocks[0]?.id ?? "";
+    this.lastResolvedConcreteMode = this.resolveConcreteLayoutMode(active.teleprompter.layoutMode);
+    this.lastIsLandscapeViewport = this.isLandscapeViewport();
+    this.lastWasWideDesktopCorridor = typeof window === "undefined" || window.innerWidth >= 720;
 
     // Inspeccionar si quedó una toma activa sin guardar o interrumpida en la sesión previa
     const storedTake = await this.storage.inspectStoredActiveTake();
@@ -320,13 +350,186 @@ export class OpenPrompterApp {
     }, 180);
   }
 
+  private schedulePreferencesSave(): void {
+    if (this.prefsSaveDebounceTimer) {
+      clearTimeout(this.prefsSaveDebounceTimer);
+    }
+    this.prefsSaveDebounceTimer = setTimeout(() => {
+      void this.persistAppPreferences();
+    }, 180);
+  }
+
+  private async persistAppPreferences(): Promise<void> {
+    await this.storage.savePreferences({
+      locale: this.locale,
+      activeProjectId: this.activeProjectId,
+      preferredLayoutMode: this.preferredLayoutMode,
+      deviceProfiles: this.deviceProfiles
+    });
+  }
+
+  private isLandscapeViewport(): boolean {
+    if (typeof window === "undefined") return true;
+    return window.innerWidth > window.innerHeight;
+  }
+
+  private resolveConcreteLayoutMode(mode: LayoutMode): ConcreteLayoutMode {
+    if (mode !== "auto") {
+      return mode;
+    }
+    const vw = typeof window !== "undefined" ? window.innerWidth : 1280;
+    const vh = typeof window !== "undefined" ? window.innerHeight : 720;
+    const coarsePointer =
+      typeof window !== "undefined" && Boolean(window.matchMedia?.("(pointer: coarse)")?.matches);
+    return resolveAutoLayoutMode({
+      viewportWidth: vw,
+      viewportHeight: vh,
+      coarsePointer
+    });
+  }
+
+  private getEffectiveProfileForMode(concrete: ConcreteLayoutMode): LayoutProfile {
+    const saved = this.deviceProfiles[concrete];
+    if (saved) {
+      return { ...saved };
+    }
+    return getDefaultProfileForMode(concrete);
+  }
+
+  private extractProfileFromTeleprompter(tp: TeleprompterPreferences): LayoutProfile {
+    return {
+      horizontalAlign: tp.horizontalAlign,
+      horizontalOffsetPercent: tp.horizontalOffsetPercent,
+      verticalOffsetPx: tp.verticalOffsetPx,
+      guideTopPercent: tp.guideTopPercent,
+      readingWidthPercent: tp.readingWidthPercent,
+      fontSizePx: tp.fontSizePx,
+      lineHeight: tp.lineHeight,
+      scrollSpeedPxPerSec: tp.scrollSpeedPxPerSec,
+      compactReadingMode: tp.compactReadingMode,
+      mirrorHorizontal: tp.mirrorHorizontal,
+      mirrorVertical: tp.mirrorVertical,
+      showReadingGuide: tp.showReadingGuide,
+      showPreview: tp.showPreview,
+      previewPosition: tp.previewPosition,
+      controlsCollapsed: tp.recordingControlsCollapsed,
+      preferFullscreen: tp.preferFullscreen
+    };
+  }
+
+  private applyProfileToProject(
+    project: Project,
+    layoutMode: LayoutMode,
+    profile: LayoutProfile
+  ): Project {
+    return updateTeleprompterPreferences(project, {
+      layoutMode,
+      horizontalAlign: profile.horizontalAlign,
+      horizontalOffsetPercent: profile.horizontalOffsetPercent,
+      verticalOffsetPx: profile.verticalOffsetPx,
+      guideTopPercent: profile.guideTopPercent,
+      readingWidthPercent: profile.readingWidthPercent,
+      fontSizePx: profile.fontSizePx,
+      lineHeight: profile.lineHeight,
+      scrollSpeedPxPerSec: profile.scrollSpeedPxPerSec,
+      compactReadingMode: profile.compactReadingMode,
+      mirrorHorizontal: profile.mirrorHorizontal,
+      mirrorVertical: profile.mirrorVertical,
+      showReadingGuide: profile.showReadingGuide,
+      showPreview: profile.showPreview,
+      previewPosition: profile.previewPosition,
+      recordingControlsCollapsed: profile.controlsCollapsed,
+      preferFullscreen: profile.preferFullscreen,
+      hideFloatingChrome: false
+    });
+  }
+
+  private getConcreteModeLabel(mode: ConcreteLayoutMode): string {
+    switch (mode) {
+      case "standard":
+        return t(this.locale, "layoutStandard");
+      case "notebook":
+        return t(this.locale, "layoutNotebook");
+      case "mobile":
+        return t(this.locale, "layoutMobile");
+      case "desktop":
+        return t(this.locale, "layoutDesktop");
+      case "hardware":
+        return t(this.locale, "layoutHardware");
+    }
+  }
+
+  private getLayoutModeDescription(mode: LayoutMode): string {
+    switch (mode) {
+      case "auto":
+        return t(this.locale, "layoutDescAuto");
+      case "standard":
+        return t(this.locale, "layoutDescStandard");
+      case "notebook":
+        return t(this.locale, "layoutDescNotebook");
+      case "mobile":
+        return t(this.locale, "layoutDescMobile");
+      case "desktop":
+        return t(this.locale, "layoutDescDesktop");
+      case "hardware":
+        return t(this.locale, "layoutDescHardware");
+    }
+  }
+
+  private getReadingAnchorOffsetPx(proj: Project): number {
+    const concrete = this.resolveConcreteLayoutMode(proj.teleprompter.layoutMode);
+    if (concrete === "standard") {
+      return 20;
+    }
+    return Math.max(4, proj.teleprompter.verticalOffsetPx + 6);
+  }
+
+  private rerenderPreservingReadingState(mutator?: () => void): void {
+    const inLiveReader =
+      this.tab === "prompter" ||
+      (this.tab === "studio" && (this.recorder.isRecording() || this.countdownRemaining !== null));
+    const prevProj = this.getActiveProject();
+    const prevAnchor = this.getReadingAnchorOffsetPx(prevProj);
+    const bookmark = inLiveReader ? this.prompter.captureLogicalPosition(prevAnchor) : null;
+
+    mutator?.();
+    this.render();
+
+    if (inLiveReader && bookmark) {
+      const nextProj = this.getActiveProject();
+      const nextAnchor = this.getReadingAnchorOffsetPx(nextProj);
+      this.prompter.restoreLogicalPosition(bookmark, nextAnchor);
+    }
+  }
+
+  private switchLayoutMode(nextMode: LayoutMode): void {
+    this.rerenderPreservingReadingState(() => {
+      this.preferredLayoutMode = nextMode;
+      const concrete = this.resolveConcreteLayoutMode(nextMode);
+      this.lastResolvedConcreteMode = concrete;
+      this.lastIsLandscapeViewport = this.isLandscapeViewport();
+      const profile = this.getEffectiveProfileForMode(concrete);
+      this.updateActiveProject((p) => this.applyProfileToProject(p, nextMode, profile), false);
+      this.schedulePreferencesSave();
+    });
+  }
+
+  private resetActiveLayoutModeDefaults(): void {
+    this.rerenderPreservingReadingState(() => {
+      const proj = this.getActiveProject();
+      const currentMode = proj.teleprompter.layoutMode;
+      const concrete = this.resolveConcreteLayoutMode(currentMode);
+      delete this.deviceProfiles[concrete];
+      const defaults = getDefaultProfileForMode(concrete);
+      this.updateActiveProject((p) => this.applyProfileToProject(p, currentMode, defaults), false);
+      this.schedulePreferencesSave();
+    });
+  }
+
   private async switchLocale(nextLocale: SupportedLocale): Promise<void> {
     this.locale = nextLocale;
     document.documentElement.lang = nextLocale;
-    await this.storage.savePreferences({
-      locale: this.locale,
-      activeProjectId: this.activeProjectId
-    });
+    await this.persistAppPreferences();
     this.render();
   }
 
@@ -338,10 +541,8 @@ export class OpenPrompterApp {
     this.activeProjectId = projectId;
     const proj = this.getActiveProject();
     this.selectedBlockId = proj.script.blocks[0]?.id ?? "";
-    await this.storage.savePreferences({
-      locale: this.locale,
-      activeProjectId: this.activeProjectId
-    });
+    this.lastResolvedConcreteMode = this.resolveConcreteLayoutMode(proj.teleprompter.layoutMode);
+    await this.persistAppPreferences();
     this.tab = targetTab;
     this.render();
   }
@@ -382,8 +583,50 @@ export class OpenPrompterApp {
     });
 
     document.addEventListener("fullscreenchange", () => {
-      this.render();
+      this.rerenderPreservingReadingState();
     });
+
+    const handleViewportChange = () => {
+      if (this.resizeDebounceTimer) {
+        clearTimeout(this.resizeDebounceTimer);
+      }
+      this.resizeDebounceTimer = setTimeout(() => {
+        const proj = this.getActiveProject();
+        const mode = proj.teleprompter.layoutMode;
+        const nextConcrete = this.resolveConcreteLayoutMode(mode);
+        const nextLandscape = this.isLandscapeViewport();
+        const nextWideCorridor = typeof window === "undefined" || window.innerWidth >= 720;
+
+        if (mode === "auto" && nextConcrete !== this.lastResolvedConcreteMode) {
+          this.rerenderPreservingReadingState(() => {
+            this.lastResolvedConcreteMode = nextConcrete;
+            this.lastIsLandscapeViewport = nextLandscape;
+            this.lastWasWideDesktopCorridor = nextWideCorridor;
+            const profile = this.getEffectiveProfileForMode(nextConcrete);
+            this.updateActiveProject((p) => this.applyProfileToProject(p, "auto", profile), false);
+          });
+          return;
+        }
+
+        if (nextConcrete === "mobile" && nextLandscape !== this.lastIsLandscapeViewport) {
+          this.lastIsLandscapeViewport = nextLandscape;
+          this.lastWasWideDesktopCorridor = nextWideCorridor;
+          this.rerenderPreservingReadingState();
+          return;
+        }
+
+        if (
+          (nextConcrete === "notebook" || nextConcrete === "desktop") &&
+          nextWideCorridor !== this.lastWasWideDesktopCorridor
+        ) {
+          this.lastWasWideDesktopCorridor = nextWideCorridor;
+          this.rerenderPreservingReadingState();
+        }
+      }, 90);
+    };
+
+    window.addEventListener("resize", handleViewportChange);
+    window.addEventListener("orientationchange", handleViewportChange);
 
     window.addEventListener("keydown", (ev) => {
       if (ev.key === "Escape") {
@@ -391,6 +634,16 @@ export class OpenPrompterApp {
           this.showShortcutsModal = false;
           this.showPasteAiModal = false;
           this.render();
+          return;
+        }
+        const activeProj = this.getActiveProject();
+        if (activeProj.teleprompter.hideFloatingChrome) {
+          this.rerenderPreservingReadingState(() => {
+            this.updateActiveProject(
+              (p) => updateTeleprompterPreferences(p, { hideFloatingChrome: false }),
+              false
+            );
+          });
           return;
         }
         if (this.countdownRemaining !== null) {
@@ -468,51 +721,136 @@ export class OpenPrompterApp {
     });
   }
 
+  private buildContentTransform(prefs: TeleprompterPreferences): string {
+    const parts: string[] = [];
+    if (prefs.horizontalOffsetPercent !== 0) {
+      parts.push(`translateX(${prefs.horizontalOffsetPercent}%)`);
+    }
+    if (prefs.mirrorHorizontal && prefs.mirrorVertical) {
+      parts.push("scale(-1, -1)");
+    } else if (prefs.mirrorHorizontal) {
+      parts.push("scaleX(-1)");
+    } else if (prefs.mirrorVertical) {
+      parts.push("scaleY(-1)");
+    }
+    return parts.join(" ");
+  }
+
+  private computeGuideStyle(prefs: TeleprompterPreferences): string {
+    const guideHeightPx = Math.max(44, Math.round(prefs.fontSizePx * prefs.lineHeight + 10));
+    return `top: clamp(0px, ${prefs.guideTopPercent}%, calc(100% - ${guideHeightPx}px)); height: ${guideHeightPx}px;`;
+  }
+
+  private computeScrollerInlineStyle(
+    prefs: TeleprompterPreferences,
+    concrete: ConcreteLayoutMode,
+    isRecordingContext: boolean
+  ): string {
+    if (concrete === "standard") {
+      return "";
+    }
+
+    if (concrete === "mobile") {
+      const isLandscape = this.isLandscapeViewport();
+      const showMobilePreview =
+        isRecordingContext &&
+        this.getActiveProject().recordingConfig.mode !== "audio" &&
+        prefs.showPreview;
+      if (isLandscape) {
+        const railOnLeft = prefs.horizontalAlign === "right";
+        const leftInset = railOnLeft
+          ? "calc(env(safe-area-inset-left, 0px) + 168px)"
+          : "calc(env(safe-area-inset-left, 0px) + 14px)";
+        const rightInset = railOnLeft
+          ? "calc(env(safe-area-inset-right, 0px) + 14px)"
+          : "calc(env(safe-area-inset-right, 0px) + 168px)";
+        return `top: 0px; bottom: 0px; left: ${leftInset}; right: ${rightInset}; padding: calc(env(safe-area-inset-top, 0px) + ${prefs.verticalOffsetPx}px) 10px 0 10px;`;
+      }
+      const bottomClearancePx = showMobilePreview ? 214 : 144;
+      return `top: 0px; left: 0px; right: 0px; bottom: calc(env(safe-area-inset-bottom, 0px) + ${bottomClearancePx}px); padding: calc(env(safe-area-inset-top, 0px) + ${prefs.verticalOffsetPx}px) calc(env(safe-area-inset-right, 0px) + 14px) 0 calc(env(safe-area-inset-left, 0px) + 14px);`;
+    }
+
+    if (concrete === "hardware") {
+      const sidePad = prefs.hideFloatingChrome ? "32px" : "clamp(20px, 14vw, 184px)";
+      return `padding: ${prefs.verticalOffsetPx}px ${sidePad} 0 ${sidePad};`;
+    }
+
+    // Notebook y Escritorio: corredor lateral simétrico >= 184px en pantallas >= 720px para cero superposición con vista previa (132x76) y controles
+    const wideViewport = typeof window === "undefined" || window.innerWidth >= 720;
+    const sidePad = wideViewport ? "188px" : "16px";
+    return `padding: ${prefs.verticalOffsetPx}px ${sidePad} 0 ${sidePad};`;
+  }
+
   private applyLiveTeleprompterPrefs(
     patch: Parameters<typeof updateTeleprompterPreferences>[1]
   ): void {
     this.updateActiveProject((p) => updateTeleprompterPreferences(p, patch), false);
     const proj = this.getActiveProject();
     const prefs = proj.teleprompter;
+    const concrete = this.resolveConcreteLayoutMode(prefs.layoutMode);
+
+    this.deviceProfiles[concrete] = this.extractProfileFromTeleprompter(prefs);
+    this.schedulePreferencesSave();
+
     this.prompter.setSpeed(prefs.scrollSpeedPxPerSec);
     if (this.prompterContentEl) {
       this.prompterContentEl.style.fontSize = `${prefs.fontSizePx}px`;
       this.prompterContentEl.style.lineHeight = String(prefs.lineHeight);
       this.prompterContentEl.style.maxWidth = `${prefs.readingWidthPercent}%`;
+      this.prompterContentEl.style.transform = this.buildContentTransform(prefs);
       this.prompterContentEl.classList.toggle("compact-reading", prefs.compactReadingMode);
       this.prompterContentEl.classList.toggle("mirror-h", prefs.mirrorHorizontal);
       this.prompterContentEl.classList.toggle("mirror-v", prefs.mirrorVertical);
+      this.prompterContentEl.classList.toggle("align-left", prefs.horizontalAlign === "left");
+      this.prompterContentEl.classList.toggle("align-center", prefs.horizontalAlign === "center");
+      this.prompterContentEl.classList.toggle("align-right", prefs.horizontalAlign === "right");
+    }
+    if (this.prompterScrollerEl && concrete !== "standard") {
+      const isRecordingCtx =
+        this.tab === "studio" && (this.recorder.isRecording() || this.countdownRemaining !== null);
+      this.prompterScrollerEl.setAttribute(
+        "style",
+        this.computeScrollerInlineStyle(prefs, concrete, isRecordingCtx)
+      );
     }
     if (this.prompterGuideEl) {
       this.prompterGuideEl.hidden = !prefs.showReadingGuide;
-      this.prompterGuideEl.style.top = `${prefs.guideTopPercent}%`;
+      this.prompterGuideEl.setAttribute("style", this.computeGuideStyle(prefs));
     }
   }
 
-  private buildPrompterParagraphNodes(proj: Project): HTMLElement[] {
+  private buildPrompterParagraphNodes(proj: Project, flushFirstBlock = false): HTMLElement[] {
     const prefs = proj.teleprompter;
     const blocksToRead = prefs.continuousBlocks
       ? proj.script.blocks
       : [this.getSelectedBlock(proj)].filter((b): b is NonNullable<typeof b> => Boolean(b));
 
-    const items = blocksToRead.flatMap((blk) => {
+    const items = blocksToRead.flatMap((blk, blkIdx) => {
       const nodes: HTMLElement[] = [];
-      if (prefs.continuousBlocks && blocksToRead.length > 1) {
+      const omitTopMetaForFlushCamera = flushFirstBlock && blkIdx === 0;
+      if (!omitTopMetaForFlushCamera && prefs.continuousBlocks && blocksToRead.length > 1) {
         nodes.push(h("div", { className: "prompter-block-divider", text: blk.title }));
       }
-      if (blk.notes) {
+      if (!omitTopMetaForFlushCamera && blk.notes) {
         nodes.push(h("div", { className: "prompter-cue", text: blk.notes }));
       }
       if (blk.paragraphs.length === 0) {
         nodes.push(
           h("p", {
             className: "prompter-paragraph muted",
+            dataset: { paraKey: `${blk.id}:empty` },
             text: t(this.locale, "emptyBlockPlaceholder")
           })
         );
       } else {
-        for (const para of blk.paragraphs) {
-          nodes.push(h("p", { className: "prompter-paragraph", text: para }));
+        for (const [pIdx, para] of blk.paragraphs.entries()) {
+          nodes.push(
+            h("p", {
+              className: "prompter-paragraph",
+              dataset: { paraKey: `${blk.id}:${pIdx}` },
+              text: para
+            })
+          );
         }
       }
       return nodes;
@@ -523,16 +861,15 @@ export class OpenPrompterApp {
   }
 
   private async toggleFullscreen(): Promise<void> {
-    const stage = this.root.querySelector(".prompter-stage") as HTMLElement | null;
-    if (!stage) return;
+    const docEl = document.documentElement;
     try {
       if (document.fullscreenElement) {
         await document.exitFullscreen();
-      } else if (typeof stage.requestFullscreen === "function") {
-        await stage.requestFullscreen();
+      } else if (typeof docEl.requestFullscreen === "function") {
+        await docEl.requestFullscreen();
       }
     } catch {
-      // Ignorar si el navegador móvil restringe Fullscreen sobre contenedores div
+      // Ignorar silenciosamente si el navegador móvil restringe Fullscreen API
     }
   }
 
@@ -612,13 +949,20 @@ export class OpenPrompterApp {
               throw new Error("File exceeds 2 MB safety limit.");
             }
             const raw = await file.text();
-            const imported =
-              mode === "json"
-                ? importProjectFromJson(raw, { assignNewId: true })
-                : importProjectFromTextOrMarkdown(raw, {
-                    fallbackName: file.name.replace(/\.[^.]+$/, ""),
-                    locale: this.locale
-                  });
+            let imported: Project;
+            if (mode === "json") {
+              const bundle = importProjectBundleFromJson(raw, { assignNewId: true });
+              imported = bundle.project;
+              if (bundle.deviceProfiles) {
+                this.deviceProfiles = { ...this.deviceProfiles, ...bundle.deviceProfiles };
+                await this.persistAppPreferences();
+              }
+            } else {
+              imported = importProjectFromTextOrMarkdown(raw, {
+                fallbackName: file.name.replace(/\.[^.]+$/, ""),
+                locale: this.locale
+              });
+            }
             await this.storage.saveProject(imported);
             this.projects = [imported, ...this.projects];
             await this.selectProject(imported.id, "editor");
@@ -767,14 +1111,18 @@ export class OpenPrompterApp {
     }
   }
 
+  private formatRecordingClock(): string {
+    const secs = this.recorder.getElapsedSeconds();
+    const mm = String(Math.floor(secs / 60)).padStart(2, "0");
+    const ss = String(secs % 60).padStart(2, "0");
+    return `${mm}:${ss}`;
+  }
+
   private startRecordingClock(): void {
     this.stopRecordingClock();
     this.recordingClockInterval = setInterval(() => {
       if (this.clockTextEl) {
-        const secs = this.recorder.getElapsedSeconds();
-        const mm = String(Math.floor(secs / 60)).padStart(2, "0");
-        const ss = String(secs % 60).padStart(2, "0");
-        this.clockTextEl.textContent = `${mm}:${ss}`;
+        this.clockTextEl.textContent = this.formatRecordingClock();
       }
     }, 250);
   }
@@ -798,15 +1146,19 @@ export class OpenPrompterApp {
     this.wakeLockPillEl = null;
     this.prompterContentEl = null;
     this.prompterGuideEl = null;
+    this.prompterScrollerEl = null;
 
     const proj = this.getActiveProject();
+    const concreteMode = this.resolveConcreteLayoutMode(proj.teleprompter.layoutMode);
     const isBusyRecording = this.recorder.isRecording() || this.countdownRemaining !== null;
+    const isImmersiveSoloPrompter = this.tab === "prompter" && concreteMode !== "standard";
+    const hideGlobalHeader = isBusyRecording || isImmersiveSoloPrompter;
 
     const shell = h(
       "div",
-      { className: isBusyRecording ? "app-shell recording-mode" : "app-shell" },
-      !isBusyRecording && this.renderTopBar(proj),
-      !isBusyRecording && this.renderNavTabs(),
+      { className: hideGlobalHeader ? "app-shell recording-mode" : "app-shell" },
+      !hideGlobalHeader && this.renderTopBar(proj),
+      !hideGlobalHeader && this.renderNavTabs(),
       this.toastMessage &&
         h(
           "div",
@@ -999,7 +1351,13 @@ export class OpenPrompterApp {
               text: t(this.locale, "newBlankProject"),
               on: {
                 click: async () => {
-                  const blank = createEmptyProject({ locale: this.locale });
+                  const baseBlank = createEmptyProject({ locale: this.locale });
+                  const concrete = this.resolveConcreteLayoutMode(this.preferredLayoutMode);
+                  const blank = this.applyProfileToProject(
+                    baseBlank,
+                    this.preferredLayoutMode,
+                    this.getEffectiveProfileForMode(concrete)
+                  );
                   await this.storage.saveProject(blank);
                   this.projects = [blank, ...this.projects];
                   await this.selectProject(blank.id, "editor");
@@ -1082,7 +1440,7 @@ export class OpenPrompterApp {
                   text: t(this.locale, "exportJsonBtn"),
                   on: {
                     click: () => {
-                      const json = exportProjectToJson(p);
+                      const json = exportProjectToJson(p, this.deviceProfiles);
                       this.triggerTextDownload(
                         `${p.id}.openprompter.json`,
                         json,
@@ -1130,10 +1488,7 @@ export class OpenPrompterApp {
                         this.projects = this.projects.filter((item) => item.id !== p.id);
                         if (this.activeProjectId === p.id) {
                           this.activeProjectId = this.projects[0]?.id ?? "";
-                          await this.storage.savePreferences({
-                            locale: this.locale,
-                            activeProjectId: this.activeProjectId
-                          });
+                          await this.persistAppPreferences();
                         }
                         this.render();
                       }
@@ -1167,7 +1522,13 @@ export class OpenPrompterApp {
                 text: t(this.locale, "useTemplateBtn"),
                 on: {
                   click: async () => {
-                    const created = tpl.build();
+                    const baseCreated = tpl.build();
+                    const concrete = this.resolveConcreteLayoutMode(this.preferredLayoutMode);
+                    const created = this.applyProfileToProject(
+                      baseCreated,
+                      this.preferredLayoutMode,
+                      this.getEffectiveProfileForMode(concrete)
+                    );
                     await this.storage.saveProject(created);
                     this.projects = [created, ...this.projects];
                     await this.selectProject(created.id, "editor");
@@ -1462,25 +1823,117 @@ export class OpenPrompterApp {
     );
   }
 
+  private buildLayoutModeSelectNode(
+    currentMode: LayoutMode,
+    testid = "layout-mode-select"
+  ): HTMLSelectElement {
+    const suggestedConcrete = this.resolveConcreteLayoutMode("auto");
+    const suggestedLabel = this.getConcreteModeLabel(suggestedConcrete);
+    return h(
+      "select",
+      {
+        attrs: { "aria-label": t(this.locale, "layoutModeLabel") },
+        dataset: { testid },
+        on: {
+          change: (ev) => {
+            const next = (ev.target as HTMLSelectElement).value as LayoutMode;
+            this.switchLayoutMode(next);
+          }
+        }
+      },
+      h("option", {
+        text: `${t(this.locale, "layoutAuto")} (${t(this.locale, "layoutSuggestedPrefix")}: ${suggestedLabel})`,
+        attrs: { value: "auto", selected: currentMode === "auto" }
+      }),
+      h("option", {
+        text: t(this.locale, "layoutStandard"),
+        attrs: { value: "standard", selected: currentMode === "standard" }
+      }),
+      h("option", {
+        text: t(this.locale, "layoutNotebook"),
+        attrs: { value: "notebook", selected: currentMode === "notebook" }
+      }),
+      h("option", {
+        text: t(this.locale, "layoutMobile"),
+        attrs: { value: "mobile", selected: currentMode === "mobile" }
+      }),
+      h("option", {
+        text: t(this.locale, "layoutDesktop"),
+        attrs: { value: "desktop", selected: currentMode === "desktop" }
+      }),
+      h("option", {
+        text: t(this.locale, "layoutHardware"),
+        attrs: { value: "hardware", selected: currentMode === "hardware" }
+      })
+    );
+  }
+
+  private renderLayoutSelectorBar(proj: Project): HTMLElement {
+    const mode = proj.teleprompter.layoutMode;
+    return h(
+      "div",
+      { className: "layout-selector-bar", dataset: { testid: "layout-selector-bar" } },
+      h(
+        "div",
+        { className: "layout-selector-main" },
+        h("strong", { text: `${t(this.locale, "layoutModeLabel")}:` }),
+        this.buildLayoutModeSelectNode(mode, "layout-mode-select"),
+        h("p", {
+          className: "layout-desc-text",
+          dataset: { testid: "layout-mode-description" },
+          text: this.getLayoutModeDescription(mode)
+        })
+      ),
+      h(
+        "div",
+        { className: "toolbar-row" },
+        h("button", {
+          className: "btn sm ghost",
+          attrs: { type: "button" },
+          dataset: { testid: "reset-mode-defaults-btn" },
+          text: t(this.locale, "resetModeDefaultsBtn"),
+          on: { click: () => this.resetActiveLayoutModeDefaults() }
+        }),
+        h("button", {
+          className: "btn sm ghost",
+          attrs: { type: "button" },
+          dataset: { testid: "fullscreen-toggle-btn" },
+          text: document.fullscreenElement
+            ? t(this.locale, "prompterExitFullscreen")
+            : t(this.locale, "prompterFullscreen"),
+          on: { click: () => void this.toggleFullscreen() }
+        })
+      )
+    );
+  }
+
   // -------------------------------------------------------------------------
   // 3. MODO SOLO TELEPROMPTER (SIN SOLICITAR CÁMARA NI MICRÓFONO)
   // -------------------------------------------------------------------------
   private renderTeleprompterOnlyView(proj: Project): HTMLElement {
+    const concrete = this.resolveConcreteLayoutMode(proj.teleprompter.layoutMode);
+    if (concrete !== "standard") {
+      return this.renderImmersivePrompterExperience(proj, concrete, false);
+    }
     return h(
       "div",
       { className: "blocks-stack" },
+      this.renderLayoutSelectorBar(proj),
       this.renderTeleprompterToolbar(proj, true),
-      this.renderTeleprompterStage(proj)
+      this.renderTeleprompterStage(proj, "standard", false)
     );
   }
 
   private renderTeleprompterToolbar(proj: Project, includePlayButtons: boolean): HTMLElement {
     const prefs = proj.teleprompter;
+    const concrete = this.resolveConcreteLayoutMode(prefs.layoutMode);
     const speedValueSpan = h("strong", { text: `${prefs.scrollSpeedPxPerSec}` });
     const fontValueSpan = h("strong", { text: `${prefs.fontSizePx}px` });
     const lhValueSpan = h("strong", { text: prefs.lineHeight.toFixed(2) });
     const widthValueSpan = h("strong", { text: `${prefs.readingWidthPercent}%` });
     const guidePosValueSpan = h("strong", { text: `${prefs.guideTopPercent}%` });
+    const vertOffsetValueSpan = h("strong", { text: `${prefs.verticalOffsetPx}px` });
+    const horizOffsetValueSpan = h("strong", { text: `${prefs.horizontalOffsetPercent}%` });
 
     if (includePlayButtons) {
       this.wakeLockPillEl = h("span", {
@@ -1517,9 +1970,10 @@ export class OpenPrompterApp {
           change: (ev) => {
             this.selectedBlockId = (ev.target as HTMLSelectElement).value;
             const liveRecording = this.recorder.isRecording() || this.countdownRemaining !== null;
+            const flushFirst = concrete !== "standard";
             if (liveRecording && this.prompterContentEl) {
               this.prompterContentEl.replaceChildren(
-                ...this.buildPrompterParagraphNodes(this.getActiveProject())
+                ...this.buildPrompterParagraphNodes(this.getActiveProject(), flushFirst)
               );
               this.prompter.nudgeBy(0);
             } else {
@@ -1540,6 +1994,26 @@ export class OpenPrompterApp {
     return h(
       "div",
       { className: "prompter-controls" },
+      !includePlayButtons &&
+        this.buildLayoutModeSelectNode(prefs.layoutMode, "drawer-layout-select"),
+      !includePlayButtons &&
+        h("button", {
+          className: "btn sm ghost",
+          attrs: { type: "button" },
+          dataset: { testid: "drawer-reset-mode-btn" },
+          text: t(this.locale, "resetModeDefaultsBtn"),
+          on: { click: () => this.resetActiveLayoutModeDefaults() }
+        }),
+      !includePlayButtons &&
+        h("button", {
+          className: "btn sm ghost",
+          attrs: { type: "button" },
+          dataset: { testid: "drawer-fullscreen-btn" },
+          text: document.fullscreenElement
+            ? t(this.locale, "prompterExitFullscreen")
+            : t(this.locale, "prompterFullscreen"),
+          on: { click: () => void this.toggleFullscreen() }
+        }),
       includePlayButtons && this.scrollToggleBtnEl,
       includePlayButtons &&
         h("button", {
@@ -1570,11 +2044,12 @@ export class OpenPrompterApp {
               const continuous = (ev.target as HTMLSelectElement).value === "all";
               blockPickerSelect.hidden = continuous;
               const liveRecording = this.recorder.isRecording() || this.countdownRemaining !== null;
+              const flushFirst = concrete !== "standard";
               if (liveRecording) {
                 this.applyLiveTeleprompterPrefs({ continuousBlocks: continuous });
                 if (this.prompterContentEl) {
                   this.prompterContentEl.replaceChildren(
-                    ...this.buildPrompterParagraphNodes(this.getActiveProject())
+                    ...this.buildPrompterParagraphNodes(this.getActiveProject(), flushFirst)
                   );
                 }
               } else {
@@ -1664,7 +2139,7 @@ export class OpenPrompterApp {
         h("input", {
           attrs: {
             type: "range",
-            min: 32,
+            min: 28,
             max: 100,
             value: prefs.readingWidthPercent
           },
@@ -1686,8 +2161,8 @@ export class OpenPrompterApp {
         h("input", {
           attrs: {
             type: "range",
-            min: 4,
-            max: 65,
+            min: 0,
+            max: 70,
             value: prefs.guideTopPercent
           },
           dataset: { testid: "prompter-guide-pos-slider" },
@@ -1701,6 +2176,144 @@ export class OpenPrompterApp {
         }),
         guidePosValueSpan
       ),
+      concrete !== "standard" &&
+        h(
+          "label",
+          { className: "slider-inline" },
+          t(this.locale, "prompterVerticalOffset"),
+          h("input", {
+            attrs: {
+              type: "range",
+              min: 0,
+              max: 200,
+              value: prefs.verticalOffsetPx
+            },
+            dataset: { testid: "prompter-vertical-offset-slider" },
+            on: {
+              input: (ev) => {
+                const v = Number((ev.target as HTMLInputElement).value);
+                vertOffsetValueSpan.textContent = `${v}px`;
+                this.applyLiveTeleprompterPrefs({ verticalOffsetPx: v });
+              }
+            }
+          }),
+          vertOffsetValueSpan
+        ),
+      (concrete === "desktop" || concrete === "mobile") &&
+        h(
+          "label",
+          { className: "slider-inline" },
+          t(this.locale, "prompterHorizontalAlign"),
+          h(
+            "select",
+            {
+              attrs: { style: "width: auto;" },
+              dataset: { testid: "prompter-align-select" },
+              on: {
+                change: (ev) => {
+                  const align = (ev.target as HTMLSelectElement).value as HorizontalAlign;
+                  if (concrete === "mobile" && this.isLandscapeViewport()) {
+                    this.rerenderPreservingReadingState(() => {
+                      this.applyLiveTeleprompterPrefs({ horizontalAlign: align });
+                    });
+                  } else {
+                    this.applyLiveTeleprompterPrefs({ horizontalAlign: align });
+                  }
+                }
+              }
+            },
+            h("option", {
+              text: t(this.locale, "alignLeft"),
+              attrs: { value: "left", selected: prefs.horizontalAlign === "left" }
+            }),
+            h("option", {
+              text: t(this.locale, "alignCenter"),
+              attrs: { value: "center", selected: prefs.horizontalAlign === "center" }
+            }),
+            h("option", {
+              text: t(this.locale, "alignRight"),
+              attrs: { value: "right", selected: prefs.horizontalAlign === "right" }
+            })
+          )
+        ),
+      (concrete === "desktop" || concrete === "mobile") &&
+        h(
+          "label",
+          { className: "slider-inline" },
+          t(this.locale, "prompterHorizontalOffset"),
+          h("input", {
+            attrs: {
+              type: "range",
+              min: -35,
+              max: 35,
+              value: prefs.horizontalOffsetPercent
+            },
+            dataset: { testid: "prompter-horizontal-offset-slider" },
+            on: {
+              input: (ev) => {
+                const v = Number((ev.target as HTMLInputElement).value);
+                horizOffsetValueSpan.textContent = `${v}%`;
+                this.applyLiveTeleprompterPrefs({ horizontalOffsetPercent: v });
+              }
+            }
+          }),
+          horizOffsetValueSpan
+        ),
+      (concrete === "desktop" || concrete === "mobile") &&
+        h(
+          "label",
+          { className: "slider-inline" },
+          t(this.locale, "previewPosLabel"),
+          h(
+            "select",
+            {
+              attrs: { style: "width: auto;" },
+              dataset: { testid: "prompter-preview-pos-select" },
+              on: {
+                change: (ev) => {
+                  const pos = (ev.target as HTMLSelectElement).value as PreviewPosition;
+                  this.rerenderPreservingReadingState(() => {
+                    this.applyLiveTeleprompterPrefs({ previewPosition: pos });
+                  });
+                }
+              }
+            },
+            h("option", {
+              text: t(this.locale, "posTopLeft"),
+              attrs: { value: "top-left", selected: prefs.previewPosition === "top-left" }
+            }),
+            h("option", {
+              text: t(this.locale, "posTopRight"),
+              attrs: { value: "top-right", selected: prefs.previewPosition === "top-right" }
+            }),
+            h("option", {
+              text: t(this.locale, "posBottomLeft"),
+              attrs: { value: "bottom-left", selected: prefs.previewPosition === "bottom-left" }
+            }),
+            h("option", {
+              text: t(this.locale, "posBottomRight"),
+              attrs: { value: "bottom-right", selected: prefs.previewPosition === "bottom-right" }
+            })
+          )
+        ),
+      concrete !== "standard" &&
+        h(
+          "label",
+          { className: "check-field" },
+          h("input", {
+            attrs: { type: "checkbox", checked: prefs.showPreview },
+            dataset: { testid: "prompter-show-preview-toggle" },
+            on: {
+              change: (ev) => {
+                const checked = (ev.target as HTMLInputElement).checked;
+                this.rerenderPreservingReadingState(() => {
+                  this.applyLiveTeleprompterPrefs({ showPreview: checked });
+                });
+              }
+            }
+          }),
+          t(this.locale, "previewShowLabel")
+        ),
       h(
         "label",
         { className: "check-field" },
@@ -1765,15 +2378,38 @@ export class OpenPrompterApp {
         }),
         t(this.locale, "prompterGuide")
       ),
+      concrete === "hardware" &&
+        h("button", {
+          className: "btn sm ghost",
+          attrs: { type: "button" },
+          dataset: { testid: "hide-floating-controls-btn" },
+          text: t(this.locale, "hideAllControlsBtn"),
+          on: {
+            click: () => {
+              this.rerenderPreservingReadingState(() => {
+                this.updateActiveProject(
+                  (p) => updateTeleprompterPreferences(p, { hideFloatingChrome: true }),
+                  false
+                );
+              });
+            }
+          }
+        }),
       includePlayButtons && this.wakeLockPillEl
     );
   }
 
-  private renderTeleprompterStage(proj: Project): HTMLElement {
+  private renderTeleprompterStage(
+    proj: Project,
+    concrete: ConcreteLayoutMode,
+    isRecordingContext: boolean
+  ): HTMLElement {
     const prefs = proj.teleprompter;
+    const flushFirstBlock = concrete !== "standard";
 
     const contentClasses = [
       "prompter-content",
+      `align-${prefs.horizontalAlign}`,
       prefs.compactReadingMode ? "compact-reading" : "",
       prefs.mirrorHorizontal ? "mirror-h" : "",
       prefs.mirrorVertical ? "mirror-v" : ""
@@ -1781,20 +2417,29 @@ export class OpenPrompterApp {
       .filter(Boolean)
       .join(" ");
 
+    const transformStr = this.buildContentTransform(prefs);
+    const contentStyle = [
+      `font-size: ${prefs.fontSizePx}px`,
+      `line-height: ${prefs.lineHeight}`,
+      `max-width: ${prefs.readingWidthPercent}%`,
+      transformStr ? `transform: ${transformStr}` : ""
+    ]
+      .filter(Boolean)
+      .join("; ");
+
     const contentNode = h(
       "div",
       {
         className: contentClasses,
-        attrs: {
-          style: `font-size: ${prefs.fontSizePx}px; line-height: ${prefs.lineHeight}; max-width: ${prefs.readingWidthPercent}%;`
-        },
+        attrs: { style: contentStyle },
         dataset: { testid: "prompter-content" }
       },
-      ...this.buildPrompterParagraphNodes(proj)
+      ...this.buildPrompterParagraphNodes(proj, flushFirstBlock)
     );
 
     this.prompterContentEl = contentNode;
 
+    const scrollerStyle = this.computeScrollerInlineStyle(prefs, concrete, isRecordingContext);
     const scroller = h(
       "div",
       {
@@ -1802,12 +2447,14 @@ export class OpenPrompterApp {
         attrs: {
           tabindex: 0,
           role: "region",
-          "aria-label": "Teleprompter"
+          "aria-label": "Teleprompter",
+          ...(scrollerStyle ? { style: scrollerStyle } : {})
         },
         dataset: { testid: "prompter-scroller" }
       },
       contentNode
     );
+    this.prompterScrollerEl = scroller;
 
     this.prompter.setSpeed(prefs.scrollSpeedPxPerSec);
     this.prompter.attachContainer(scroller);
@@ -1819,7 +2466,7 @@ export class OpenPrompterApp {
         attrs: {
           hidden: !prefs.showReadingGuide,
           "aria-hidden": "true",
-          style: `top: ${prefs.guideTopPercent}%;`
+          style: this.computeGuideStyle(prefs)
         },
         dataset: { testid: "eye-line-guide" }
       },
@@ -1830,6 +2477,473 @@ export class OpenPrompterApp {
     this.prompterGuideEl = guide;
 
     return h("div", { className: "prompter-stage" }, guide, scroller);
+  }
+
+  private renderImmersivePrompterExperience(
+    proj: Project,
+    concrete: ConcreteLayoutMode,
+    isRecordingContext: boolean
+  ): HTMLElement {
+    const prefs = proj.teleprompter;
+    const cfg = proj.recordingConfig;
+    const inCountdown = isRecordingContext && this.countdownRemaining !== null;
+    const isLandscape = this.isLandscapeViewport();
+
+    if (isRecordingContext) {
+      this.sharedPreviewCanvas.classList.toggle("mirror", cfg.mirrorPreview);
+    }
+
+    const clockSpan = h("span", {
+      text: this.formatRecordingClock(),
+      dataset: { testid: "recording-clock" }
+    });
+    if (isRecordingContext) {
+      this.clockTextEl = clockSpan;
+    }
+
+    const micFill = h("div", {
+      className: "mic-meter-fill",
+      attrs: { style: `width: ${this.micLevelPercent}%;` }
+    });
+    if (isRecordingContext) {
+      this.micMeterFillEl = micFill;
+    }
+
+    this.wakeLockPillEl = h("span", {
+      className: "pill success",
+      attrs: { hidden: !this.prompter.isWakeLockActive() },
+      text: t(this.locale, "wakeLockActive")
+    });
+
+    let scrollBtn: HTMLButtonElement | null = null;
+    if (!inCountdown) {
+      scrollBtn = h("button", {
+        className: "btn sm primary",
+        attrs: { type: "button" },
+        dataset: {
+          testid: isRecordingContext ? "hud-scroll-toggle-btn" : "prompter-toggle-btn"
+        },
+        text: this.prompter.isScrolling()
+          ? t(this.locale, "prompterPause")
+          : t(this.locale, "prompterStart"),
+        on: {
+          click: () => {
+            this.prompter.setSpeed(this.getActiveProject().teleprompter.scrollSpeedPxPerSec);
+            this.prompter.toggle();
+          }
+        }
+      });
+      this.scrollToggleBtnEl = scrollBtn;
+    }
+
+    const stage = this.renderTeleprompterStage(proj, concrete, isRecordingContext);
+    if (inCountdown) {
+      stage.append(
+        h(
+          "div",
+          { className: "countdown-overlay", dataset: { testid: "countdown-overlay" } },
+          h("span", { className: "muted", text: t(this.locale, "recordingInCountdown") }),
+          h("div", {
+            className: "countdown-number",
+            text: String(this.countdownRemaining)
+          }),
+          h("button", {
+            className: "btn danger",
+            attrs: { type: "button" },
+            dataset: { testid: "cancel-countdown-btn" },
+            text: t(this.locale, "cancelCountdownBtn"),
+            on: { click: () => this.cancelCountdown() }
+          })
+        )
+      );
+    }
+
+    const isCollapsedInitially = prefs.recordingControlsCollapsed;
+    const dockPanel = h(
+      "div",
+      {
+        className: "recording-dock-panel",
+        attrs: { hidden: isCollapsedInitially },
+        dataset: { testid: "recording-controls-drawer" }
+      },
+      this.renderTeleprompterToolbar(proj, false)
+    );
+
+    const dockToggleBtn = h("button", {
+      className: concrete === "mobile" ? "btn sm" : "recording-dock-toggle",
+      attrs: {
+        type: "button",
+        "aria-expanded": isCollapsedInitially ? "false" : "true"
+      },
+      dataset: { testid: "toggle-recording-controls-btn" },
+      text: isCollapsedInitially
+        ? t(this.locale, "showRecordingControlsBtn")
+        : t(this.locale, "hideRecordingControlsBtn"),
+      on: {
+        click: () => {
+          const nextCollapsed = !dockPanel.hidden;
+          dockPanel.hidden = nextCollapsed;
+          dockToggleBtn.setAttribute("aria-expanded", nextCollapsed ? "false" : "true");
+          dockToggleBtn.textContent = nextCollapsed
+            ? t(this.locale, "showRecordingControlsBtn")
+            : t(this.locale, "hideRecordingControlsBtn");
+          this.applyLiveTeleprompterPrefs({ recordingControlsCollapsed: nextCollapsed });
+        }
+      }
+    });
+
+    const hideChrome = concrete === "hardware" && prefs.hideFloatingChrome && !inCountdown;
+    const rootClasses = [
+      "immersive-prompter-root",
+      `mode-${concrete}`,
+      isLandscape ? "is-landscape" : "is-portrait"
+    ].join(" ");
+
+    if (hideChrome) {
+      return h(
+        "div",
+        {
+          className: rootClasses,
+          dataset: {
+            testid: isRecordingContext ? "active-recording-hud" : "immersive-prompter-root",
+            layoutMode: concrete
+          }
+        },
+        stage,
+        h("button", {
+          className: "chrome-reveal-btn",
+          attrs: { type: "button" },
+          dataset: { testid: "show-floating-controls-btn" },
+          text: t(this.locale, "showAllControlsBtn"),
+          on: {
+            click: () => {
+              this.rerenderPreservingReadingState(() => {
+                this.updateActiveProject(
+                  (p) => updateTeleprompterPreferences(p, { hideFloatingChrome: false }),
+                  false
+                );
+              });
+            }
+          }
+        })
+      );
+    }
+
+    // Distribución específica Modo Celular (vertical vs horizontal)
+    if (concrete === "mobile") {
+      const showVideoPreview = isRecordingContext && cfg.mode !== "audio" && prefs.showPreview;
+      const previewToggleBtn =
+        isRecordingContext &&
+        cfg.mode !== "audio" &&
+        h("button", {
+          className: "btn sm ghost",
+          attrs: { type: "button" },
+          dataset: { testid: "mobile-preview-toggle-btn" },
+          text: prefs.showPreview
+            ? t(this.locale, "previewHideBtn")
+            : t(this.locale, "previewShowBtn"),
+          on: {
+            click: () => {
+              this.rerenderPreservingReadingState(() => {
+                this.applyLiveTeleprompterPrefs({ showPreview: !prefs.showPreview });
+              });
+            }
+          }
+        });
+
+      const stopOrBackBtn = isRecordingContext
+        ? inCountdown
+          ? h("button", {
+              className: "btn sm danger",
+              attrs: { type: "button" },
+              text: t(this.locale, "cancelCountdownBtn"),
+              on: { click: () => this.cancelCountdown() }
+            })
+          : h("button", {
+              className: "btn sm danger",
+              attrs: { type: "button" },
+              dataset: { testid: "stop-recording-btn" },
+              text: t(this.locale, "stopRecordBtn"),
+              on: { click: () => this.recorder.stopRecording() }
+            })
+        : h("button", {
+            className: "btn sm ghost",
+            attrs: { type: "button" },
+            dataset: { testid: "exit-immersive-btn" },
+            text: t(this.locale, "exitImmersiveBtn"),
+            on: { click: () => this.switchTab("editor") }
+          });
+
+      if (isLandscape) {
+        const railSideClass = prefs.horizontalAlign === "right" ? "rail-left" : "rail-right";
+        return h(
+          "div",
+          {
+            className: rootClasses,
+            dataset: {
+              testid: isRecordingContext ? "active-recording-hud" : "immersive-prompter-root",
+              layoutMode: concrete
+            }
+          },
+          stage,
+          !inCountdown &&
+            h(
+              "div",
+              { className: "recording-bottom-dock", dataset: { testid: "recording-bottom-dock" } },
+              dockPanel
+            ),
+          h(
+            "aside",
+            {
+              className: `mobile-landscape-rail ${railSideClass}`,
+              dataset: { testid: "mobile-landscape-rail" }
+            },
+            h(
+              "div",
+              { className: "blocks-stack", attrs: { style: "gap: 6px; margin: 0;" } },
+              showVideoPreview &&
+                h(
+                  "div",
+                  { className: "hud-pip-slot", dataset: { testid: "hud-pip-slot" } },
+                  this.sharedPreviewCanvas
+                ),
+              isRecordingContext &&
+                h(
+                  "div",
+                  { className: "floating-rec-mini" },
+                  h("span", { className: "rec-dot", attrs: { "aria-hidden": "true" } }),
+                  h("span", { text: "REC" }),
+                  !inCountdown && clockSpan
+                ),
+              isRecordingContext &&
+                cfg.mode !== "silent" &&
+                h("div", { className: "mic-meter-track" }, micFill),
+              this.buildLayoutModeSelectNode(prefs.layoutMode, "live-layout-select")
+            ),
+            h(
+              "div",
+              { className: "blocks-stack", attrs: { style: "gap: 6px; margin: 0;" } },
+              scrollBtn,
+              !isRecordingContext &&
+                h("button", {
+                  className: "btn sm",
+                  attrs: { type: "button" },
+                  dataset: { testid: "prompter-reset-btn" },
+                  text: t(this.locale, "prompterReset"),
+                  on: { click: () => this.prompter.reset() }
+                }),
+              previewToggleBtn,
+              !inCountdown && dockToggleBtn,
+              stopOrBackBtn
+            )
+          )
+        );
+      }
+
+      // Modo Celular en orientación vertical (Portrait)
+      const previewOnLeft =
+        prefs.previewPosition === "top-left" || prefs.previewPosition === "bottom-left";
+      return h(
+        "div",
+        {
+          className: rootClasses,
+          dataset: {
+            testid: isRecordingContext ? "active-recording-hud" : "immersive-prompter-root",
+            layoutMode: concrete
+          }
+        },
+        stage,
+        showVideoPreview &&
+          h(
+            "div",
+            {
+              className: previewOnLeft
+                ? "mobile-floating-preview pos-left"
+                : "mobile-floating-preview",
+              dataset: { testid: "hud-pip-slot" }
+            },
+            this.sharedPreviewCanvas
+          ),
+        !inCountdown &&
+          h(
+            "div",
+            { className: "recording-bottom-dock", dataset: { testid: "recording-bottom-dock" } },
+            dockPanel
+          ),
+        h(
+          "div",
+          { className: "mobile-touch-dock", dataset: { testid: "mobile-touch-dock" } },
+          isRecordingContext
+            ? h(
+                "div",
+                { className: "floating-rec-mini" },
+                h("span", { className: "rec-dot", attrs: { "aria-hidden": "true" } }),
+                !inCountdown && clockSpan
+              )
+            : stopOrBackBtn,
+          scrollBtn,
+          !isRecordingContext &&
+            h("button", {
+              className: "btn sm",
+              attrs: { type: "button" },
+              dataset: { testid: "prompter-reset-btn" },
+              text: "↺",
+              on: { click: () => this.prompter.reset() }
+            }),
+          previewToggleBtn,
+          !inCountdown && dockToggleBtn,
+          isRecordingContext && stopOrBackBtn
+        )
+      );
+    }
+
+    // Distribuciones Notebook, Escritorio y Teleprompter físico
+    const previewCorner: PreviewPosition =
+      concrete === "desktop" ? prefs.previewPosition : "top-left";
+    const controlsCorner: PreviewPosition =
+      previewCorner === "top-right" ? "top-left" : "top-right";
+    const showVideoPreview =
+      isRecordingContext && cfg.mode !== "audio" && prefs.showPreview && concrete !== "hardware";
+
+    const statusStack = h(
+      "div",
+      {
+        className: `floating-corner-stack pos-${previewCorner}`,
+        dataset: { testid: "floating-preview-stack" }
+      },
+      showVideoPreview &&
+        h(
+          "div",
+          { className: "hud-pip-slot", dataset: { testid: "hud-pip-slot" } },
+          this.sharedPreviewCanvas
+        ),
+      isRecordingContext
+        ? h(
+            "div",
+            { className: "floating-pill-card" },
+            h(
+              "div",
+              { className: "floating-rec-mini" },
+              h("span", { className: "rec-dot", attrs: { "aria-hidden": "true" } }),
+              h("span", {
+                text: inCountdown
+                  ? `${this.countdownRemaining}s`
+                  : t(this.locale, "recordingActiveLabel")
+              }),
+              !inCountdown && clockSpan
+            ),
+            cfg.mode !== "silent" &&
+              h(
+                "div",
+                { className: "mic-meter-track", attrs: { style: "width: 118px;" } },
+                micFill
+              ),
+            this.wakeLockPillEl
+          )
+        : h(
+            "div",
+            { className: "floating-pill-card" },
+            h("button", {
+              className: "btn sm ghost",
+              attrs: { type: "button" },
+              dataset: { testid: "exit-immersive-btn" },
+              text: t(this.locale, "exitImmersiveBtn"),
+              on: { click: () => this.switchTab("editor") }
+            }),
+            this.wakeLockPillEl
+          )
+    );
+
+    const actionsStack = h(
+      "div",
+      {
+        className: `floating-corner-stack pos-${controlsCorner}`,
+        dataset: { testid: "floating-controls-stack" }
+      },
+      h(
+        "div",
+        { className: "floating-pill-card" },
+        this.buildLayoutModeSelectNode(prefs.layoutMode, "live-layout-select"),
+        h(
+          "div",
+          { className: "floating-btn-row" },
+          scrollBtn,
+          !inCountdown &&
+            h("button", {
+              className: "btn sm",
+              attrs: { type: "button" },
+              dataset: { testid: "prompter-reset-btn" },
+              text: "↺",
+              on: { click: () => this.prompter.reset() }
+            }),
+          h("button", {
+            className: "btn sm ghost",
+            attrs: {
+              type: "button",
+              title: t(this.locale, "prompterFullscreen"),
+              "aria-label": t(this.locale, "prompterFullscreen")
+            },
+            dataset: { testid: "fullscreen-toggle-btn" },
+            text: "⛶",
+            on: { click: () => void this.toggleFullscreen() }
+          })
+        ),
+        concrete === "hardware" &&
+          h("button", {
+            className: "btn sm ghost",
+            attrs: { type: "button" },
+            dataset: { testid: "quick-hide-controls-btn" },
+            text: t(this.locale, "hideAllControlsBtn"),
+            on: {
+              click: () => {
+                this.rerenderPreservingReadingState(() => {
+                  this.updateActiveProject(
+                    (p) => updateTeleprompterPreferences(p, { hideFloatingChrome: true }),
+                    false
+                  );
+                });
+              }
+            }
+          }),
+        isRecordingContext &&
+          (inCountdown
+            ? h("button", {
+                className: "btn sm danger",
+                attrs: { type: "button" },
+                text: t(this.locale, "cancelCountdownBtn"),
+                on: { click: () => this.cancelCountdown() }
+              })
+            : h("button", {
+                className: "btn sm danger",
+                attrs: { type: "button" },
+                dataset: { testid: "stop-recording-btn" },
+                text: t(this.locale, "stopRecordBtn"),
+                on: { click: () => this.recorder.stopRecording() }
+              }))
+      )
+    );
+
+    const bottomDock = h(
+      "div",
+      { className: "recording-bottom-dock", dataset: { testid: "recording-bottom-dock" } },
+      dockPanel,
+      dockToggleBtn
+    );
+
+    return h(
+      "div",
+      {
+        className: rootClasses,
+        dataset: {
+          testid: isRecordingContext ? "active-recording-hud" : "immersive-prompter-root",
+          layoutMode: concrete
+        }
+      },
+      stage,
+      statusStack,
+      actionsStack,
+      !inCountdown && bottomDock
+    );
   }
 
   // -------------------------------------------------------------------------
@@ -1862,6 +2976,7 @@ export class OpenPrompterApp {
     return h(
       "div",
       { className: "blocks-stack" },
+      this.renderLayoutSelectorBar(proj),
       isFileProtocol &&
         h(
           "div",
@@ -2406,11 +3521,16 @@ export class OpenPrompterApp {
   }
 
   private renderActiveRecordingHud(proj: Project): HTMLElement {
+    const concrete = this.resolveConcreteLayoutMode(proj.teleprompter.layoutMode);
+    if (concrete !== "standard") {
+      return this.renderImmersivePrompterExperience(proj, concrete, true);
+    }
+
     const cfg = proj.recordingConfig;
     const inCountdown = this.countdownRemaining !== null;
 
     const clockSpan = h("span", {
-      text: "00:00",
+      text: this.formatRecordingClock(),
       dataset: { testid: "recording-clock" }
     });
     this.clockTextEl = clockSpan;
@@ -2423,7 +3543,7 @@ export class OpenPrompterApp {
 
     this.sharedPreviewCanvas.classList.toggle("mirror", cfg.mirrorPreview);
 
-    const stage = this.renderTeleprompterStage(proj);
+    const stage = this.renderTeleprompterStage(proj, "standard", true);
     if (inCountdown) {
       stage.append(
         h(
@@ -2544,6 +3664,14 @@ export class OpenPrompterApp {
         h(
           "div",
           { className: "toolbar-row" },
+          this.buildLayoutModeSelectNode(proj.teleprompter.layoutMode, "live-layout-select"),
+          h("button", {
+            className: "btn sm ghost",
+            attrs: { type: "button" },
+            dataset: { testid: "fullscreen-toggle-btn" },
+            text: "⛶",
+            on: { click: () => void this.toggleFullscreen() }
+          }),
           hudScrollBtn,
           inCountdown
             ? h("button", {
@@ -2824,9 +3952,21 @@ export class OpenPrompterApp {
             on: {
               click: async () => {
                 try {
-                  const imported = importProjectFromTextOrMarkdown(textarea.value, {
-                    locale: this.locale
-                  });
+                  const rawValue = textarea.value;
+                  const trimmedVal = rawValue.trim();
+                  let imported: Project;
+                  if (trimmedVal.startsWith("{") && trimmedVal.endsWith("}")) {
+                    const bundle = importProjectBundleFromJson(trimmedVal, { assignNewId: true });
+                    imported = bundle.project;
+                    if (bundle.deviceProfiles) {
+                      this.deviceProfiles = { ...this.deviceProfiles, ...bundle.deviceProfiles };
+                      await this.persistAppPreferences();
+                    }
+                  } else {
+                    imported = importProjectFromTextOrMarkdown(rawValue, {
+                      locale: this.locale
+                    });
+                  }
                   await this.storage.saveProject(imported);
                   this.projects = [imported, ...this.projects];
                   this.showPasteAiModal = false;

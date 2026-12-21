@@ -102,3 +102,20 @@ Al abrir `openprompter.html` directamente desde el disco o desde una app de mens
    - **Vúmetro de micrófono (`AudioContext`):** Procesa un `MediaStream` de solo audio conectado únicamente a `AnalyserNode`, sin conectar jamás ningún nodo a `audioContext.destination`.
    - **Grabación (`MediaRecorder`):** Consume las pistas originales sin alteración de ganancia ni recodificación de audio.
    - **Liberación y Reproducción:** Al detener una grabación, cancelar la cuenta regresiva o salir de la pestaña de grabación, se desconectan los nodos Web Audio, se cierra el `AudioContext` y se detienen todas las pistas de captura (`track.stop()`), de modo que el audio solo se reproduce en la vista *Revisar toma* sobre el archivo ya finalizado.
+
+---
+
+## 7. Arquitectura de Modos de Lectura Adaptativos, Perfiles y Limitaciones de Pantalla Completa (`UX-002`)
+
+1. **Separación ortogonal entre Distribución y Captura:**
+   - Los 6 modos de lectura (`auto`, `standard`, `notebook`, `mobile`, `desktop`, `hardware`) son completamente independientes de la modalidad de captura (`video`, `audio`, `silent` o *Solo Teleprompter* sin permisos multimedia) y de la orientación física de la pantalla respecto a la relación de aspecto grabada (p. ej. teléfono en horizontal grabando `9:16` vertical).
+2. **Perfiles de dos niveles (Dispositivo vs. Proyecto):**
+   - `packages/core/src/layout-profiles.ts` define `DEFAULT_LAYOUT_PROFILES` y `LayoutProfileSchema`.
+   - `AppPreferences` (`apps/web/src/storage.ts`) persiste localmente `preferredLayoutMode` y `deviceProfiles` por dispositivo, mientras que `Project.teleprompter` almacena la configuración activa del proyecto (exportable/importable en `openprompter.project.v1` junto con `deviceProfiles` opcional). Cada modo permite restaurar sus valores de fábrica en un clic.
+3. **Continuidad lógica del guion (`LogicalReadingBookmark`):**
+   - Cada párrafo renderizado expone `data-para-key="<blockId>:<paragraphIndex>"`. Al cambiar de distribución en plena grabación o rotar un teléfono entre vertical y horizontal, `TeleprompterEngine` captura el párrafo activo y su proporción interna antes del cambio de reflujo y restaura la posición exacta sin interrumpir `MediaRecorder`.
+4. **Pantalla completa persistente y limitaciones en navegadores móviles:**
+   - En escritorio y notebooks (Chrome, Edge, Firefox, Safari macOS), `toggleFullscreen()` invoca `document.documentElement.requestFullscreen()`, evitando que los re-renderizados de `#app` al iniciar o detener una grabación provoquen la salida involuntaria de pantalla completa y eliminando la distancia entre las pestañas del navegador y la cámara física del portátil.
+   - **Limitaciones reales de Fullscreen API en móviles:**
+     - **iOS Safari (iPhone):** WebKit en iPhone no soporta `Element.requestFullscreen()` sobre contenedores HTML (`<html>` o `<div>`); solo permite pantalla completa nativa sobre elementos `<video>`. Por ello, OpenPrompter emplea `.immersive-prompter-root` (`position: fixed; inset: 0; overscroll-behavior: none`) junto con `viewport-fit=cover` y `env(safe-area-inset-*)`, ocupando el 100 % del área útil disponible sin fallar si `requestFullscreen()` es rechazado. En iOS, para ocultar por completo la barra de Safari se recomienda «Añadir a pantalla de inicio» (modo PWA standalone).
+     - **Android (Chrome / Edge / Firefox Móvil):** Soporta `document.documentElement.requestFullscreen()` tras gesto táctil directo (`isTrusted`), aunque gestos del sistema operativo o teclados virtuales pueden salir de pantalla completa sin afectar a `MediaRecorder`.

@@ -4,6 +4,12 @@ Todos los cambios relevantes de este proyecto se documentan en este archivo sigu
 
 ## [Unreleased]
 
+### Added
+- **UX-002 — Modos de lectura adaptativos, arquitectura de perfiles y teleprompter al ras de la cámara (`packages/core`, `apps/web`, `docs`):**
+  - **Selector bilingüe de 6 modos de lectura independientes de la captura:** `Automático` (sugerencia no invasiva por viewport y tipo de puntero), `Estándar` (conserva `UX-001`), `Notebook` (lectura desde `y = 0` con primera línea hablada a `10 px < 20 px` del borde superior, columna compacta centrada bajo la cámara, guía ajustable hasta `0 %` sin recortes y vista previa `132 × 76 px` + controles flotantes laterales sin superposición), `Celular` (adaptación vertical y horizontal respetando `env(safe-area-inset-*)`, controles táctiles `>= 44 px`, vista previa ocultable e independencia total entre orientación de pantalla y relación de aspecto grabada), `Escritorio` (posición horizontal/vertical del texto y esquina de vista previa configurables) y `Teleprompter físico` (fondo `#000000` puro, espejo H/V y ocultación completa de controles sin activar cámara ni micrófono).
+  - **Perfiles de dispositivo y proyecto + preparación MCP / Agent Skills:** Separación entre perfiles personalizados del dispositivo (`AppPreferences.deviceProfiles` con restauración por modo en un clic) y configuración de proyecto (`Project.teleprompter`), exportación/importación retrocompatible en `openprompter.project.v1` y frontmatter Markdown ampliado (`layout`, `quality`, `fps`, `speed`, `font_size`, `width`, `guide`, `align`, `vertical_offset`, `preview_pos`, `show_preview`) sin activación automática de hardware.
+  - **Continuidad lógica del guion y pantalla completa persistente:** Marcadores lógicos por párrafo (`LogicalReadingBookmark`) al cambiar de distribución o rotar el dispositivo en plena grabación sin interrumpir `MediaRecorder`, y pantalla completa sobre `document.documentElement` para evitar salidas involuntarias al iniciar o detener grabaciones.
+
 ### Changed
 - **UX-001 — Proximidad del texto a la cámara y barra inferior plegable durante la grabación (`packages/core`, `apps/web`):**
   - Se conserva intacta la tira superior (`.hud-top-strip`) con la vista previa `132 × 76 px` en la esquina superior izquierda, indicador `REC`, cronómetro, vúmetro, botón de pausa/inicio de lectura y botón de detención.

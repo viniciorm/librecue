@@ -1,6 +1,10 @@
 import {
   type CaptureMode,
+  type DeviceLayoutProfilesMap,
+  DeviceLayoutProfilesMapSchema,
   importProjectFromJson,
+  type LayoutMode,
+  LayoutModeSchema,
   type Project,
   type SupportedLocale,
   SupportedLocaleSchema
@@ -38,6 +42,8 @@ export interface RecoveredTakeResult {
 export interface AppPreferences {
   locale: SupportedLocale;
   activeProjectId: string | null;
+  preferredLayoutMode: LayoutMode;
+  deviceProfiles: DeviceLayoutProfilesMap;
 }
 
 const DB_NAME = "openprompter_local_v1";
@@ -113,7 +119,12 @@ export class LocalStorageEngine {
   private db: IDBDatabase | null = null;
   private backend: StorageBackendKind = "memory";
   private memoryProjects = new Map<string, Project>();
-  private memoryPrefs: AppPreferences = { locale: "es", activeProjectId: null };
+  private memoryPrefs: AppPreferences = {
+    locale: "es",
+    activeProjectId: null,
+    preferredLayoutMode: "auto",
+    deviceProfiles: {}
+  };
   private quotaWarning = false;
   private onQuotaWarning?: () => void;
 
@@ -216,16 +227,27 @@ export class LocalStorageEngine {
     });
   }
 
+  private normalizePreferences(
+    raw: Partial<AppPreferences> | undefined,
+    defaultLocale: SupportedLocale
+  ): AppPreferences {
+    const loc = SupportedLocaleSchema.safeParse(raw?.locale);
+    const mode = LayoutModeSchema.safeParse(raw?.preferredLayoutMode);
+    const profiles = DeviceLayoutProfilesMapSchema.safeParse(raw?.deviceProfiles);
+    return {
+      locale: loc.success ? loc.data : defaultLocale,
+      activeProjectId: typeof raw?.activeProjectId === "string" ? raw.activeProjectId : null,
+      preferredLayoutMode: mode.success ? mode.data : "auto",
+      deviceProfiles: profiles.success ? profiles.data : {}
+    };
+  }
+
   async loadPreferences(defaultLocale: SupportedLocale): Promise<AppPreferences> {
     if (this.backend === "indexeddb" && this.db) {
       try {
         const raw = await this.idbGet<Partial<AppPreferences>>("preferences", "app");
         if (raw) {
-          const loc = SupportedLocaleSchema.safeParse(raw.locale);
-          return {
-            locale: loc.success ? loc.data : defaultLocale,
-            activeProjectId: typeof raw.activeProjectId === "string" ? raw.activeProjectId : null
-          };
+          return this.normalizePreferences(raw, defaultLocale);
         }
       } catch {
         // Fallback
@@ -237,12 +259,7 @@ export class LocalStorageEngine {
         const text = window.localStorage.getItem(LS_PREFS_KEY);
         if (text) {
           const parsed = JSON.parse(text) as Partial<AppPreferences>;
-          const loc = SupportedLocaleSchema.safeParse(parsed.locale);
-          return {
-            locale: loc.success ? loc.data : defaultLocale,
-            activeProjectId:
-              typeof parsed.activeProjectId === "string" ? parsed.activeProjectId : null
-          };
+          return this.normalizePreferences(parsed, defaultLocale);
         }
       } catch {
         // Fallback

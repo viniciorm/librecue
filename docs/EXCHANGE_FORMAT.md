@@ -63,13 +63,24 @@ Validado estrictamente mediante `ProjectExchangeEnvelopeSchema` (`zod`) en `@ope
       ]
     },
     "teleprompter": {
+      "layoutMode": "mobile",
+      "horizontalAlign": "center",
+      "horizontalOffsetPercent": 0,
+      "verticalOffsetPx": 12,
       "scrollSpeedPxPerSec": 30,
-      "fontSizePx": 36,
-      "lineHeight": 1.65,
-      "readingWidthPercent": 78,
+      "fontSizePx": 30,
+      "lineHeight": 1.48,
+      "readingWidthPercent": 88,
+      "compactReadingMode": false,
+      "guideTopPercent": 4,
+      "recordingControlsCollapsed": true,
       "mirrorHorizontal": false,
       "mirrorVertical": false,
       "showReadingGuide": true,
+      "showPreview": true,
+      "previewPosition": "bottom-right",
+      "preferFullscreen": false,
+      "hideFloatingChrome": false,
       "continuousBlocks": true
     },
     "recordingConfig": {
@@ -83,21 +94,44 @@ Validado estrictamente mediante `ProjectExchangeEnvelopeSchema` (`zod`) en `@ope
       "autoScrollOnRecord": true,
       "countdownSeconds": 3,
       "scrollSpeedPxPerSec": 30,
-      "fontSizePx": 36
+      "fontSizePx": 30
+    }
+  },
+  "deviceProfiles": {
+    "notebook": {
+      "horizontalAlign": "center",
+      "horizontalOffsetPercent": 0,
+      "verticalOffsetPx": 10,
+      "guideTopPercent": 1,
+      "readingWidthPercent": 44,
+      "fontSizePx": 32,
+      "lineHeight": 1.48,
+      "scrollSpeedPxPerSec": 28,
+      "compactReadingMode": true,
+      "mirrorHorizontal": false,
+      "mirrorVertical": false,
+      "showReadingGuide": true,
+      "showPreview": true,
+      "previewPosition": "top-left",
+      "controlsCollapsed": true,
+      "preferFullscreen": true
     }
   }
 }
 ```
 
-*(Nota de compatibilidad: el importador acepta tanto el sobre `openprompter.project.v1` como el objeto `project` directo con `schemaVersion: 1`, como los archivos en [`templates/pitch-2min-es.json`](../templates/pitch-2min-es.json) y [`templates/pitch-2min-en.json`](../templates/pitch-2min-en.json)).*
+*(Nota de compatibilidad: el importador mantiene retrocompatibilidad al 100 % con cualquier proyecto `openprompter.project.v1` anterior —completando automáticamente los campos nuevos de distribución con valores seguros— y acepta tanto el sobre `openprompter.project.v1` con `deviceProfiles` opcional como el objeto `project` directo con `schemaVersion: 1`, como los archivos en [`templates/pitch-2min-es.json`](../templates/pitch-2min-es.json) y [`templates/pitch-2min-en.json`](../templates/pitch-2min-en.json). Ningún archivo importado activa automáticamente cámara, micrófono ni grabación).*
 
 ---
 
 ## 3. Formato B: Markdown Estructurado con Frontmatter Opcional
 
-Pensado para redacción humana o generación rápida en cualquier chat de IA:
+Pensado para redacción humana o generación rápida en cualquier chat de IA (incluyendo la configuración completa de una sesión de lectura y grabación sin servidor MCP):
 
-- **Frontmatter opcional (`--- ... ---`):** Reconoce `title`, `description`, `locale` (`es` | `en`), `wpm` (`60..300`), `aspect` (`16:9` | `9:16` | `4:3` | `3:4` | `1:1` | `21:9` | `custom`) y `mode` (`video` | `audio` | `silent`).
+- **Frontmatter opcional (`--- ... ---`):**
+  - Metadatos del guion: `title`, `description`, `locale` (`es` | `en`), `wpm` (`60..300`).
+  - Distribución de lectura (`UX-002`): `layout` (`auto` | `standard` | `notebook` | `mobile` | `desktop` | `hardware`), `speed` (`4..160` px/s), `font_size` (`18..84` px), `width` (`28..100` %), `guide` (`0..70` %), `align` (`left` | `center` | `right`), `vertical_offset` (`0..240` px), `preview_pos` (`top-left` | `top-right` | `bottom-left` | `bottom-right`), `show_preview` (`true` | `false`).
+  - Configuración sugerida de captura (nunca inicia hardware automáticamente): `mode` (`video` | `audio` | `silent`), `aspect` (`16:9` | `9:16` | `4:3` | `3:4` | `1:1` | `21:9` | `custom`), `quality` (`480` | `720` | `1080` | `1440` | `2160`), `fps` (`24` | `30` | `60`).
 - **Título del proyecto:** Primer encabezado `# Título` al inicio del documento (si no se indicó en frontmatter).
 - **Bloques con nombre personalizado:** Cada encabezado `## Nombre del bloque` (o separador `---`) crea un bloque independiente.
 - **Notas escénicas / de cámara (no leídas en voz alta):** Líneas con cita `> ...` o corchetes `[Nota: ...]`, `[Pantalla: ...]`, `[Screen: ...]`, `[Camera: ...]`.

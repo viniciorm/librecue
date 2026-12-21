@@ -125,6 +125,13 @@ Works offline without servers or API keys.`;
 
     await page.getByTestId("tab-prompter").click();
 
+    // Si el modo activo (p. ej. Notebook o Celular) mantiene los ajustes en la barra inferior plegada, desplegarla para ajustar controles
+    const drawer = page.getByTestId("recording-controls-drawer");
+    if ((await drawer.count()) > 0 && (await drawer.isHidden())) {
+      await page.getByTestId("toggle-recording-controls-btn").click();
+      await expect(drawer).toBeVisible();
+    }
+
     // Ajustar velocidad, tamaño y espejo horizontal del texto
     await page.getByTestId("prompter-speed-slider").fill("95");
     await page.getByTestId("prompter-speed-slider").dispatchEvent("input");
@@ -266,7 +273,7 @@ test.describe("Phase 1 — Recording Modes, Honest Diagnostics, Denied Permissio
 
     await page.getByTestId("start-recording-btn").click();
     await expect(page.getByTestId("active-recording-hud")).toBeVisible();
-    await page.waitForTimeout(1400);
+    await page.waitForTimeout(2100);
     await page.getByTestId("stop-recording-btn").click();
 
     // Revisión de toma de video + audio
@@ -449,6 +456,7 @@ test.describe("Phase 1 — Recording Modes, Honest Diagnostics, Denied Permissio
 
     await page.goto("/");
     await page.getByTestId("tab-studio").click();
+    await page.getByTestId("layout-mode-select").selectOption("standard");
     await page.getByTestId("capture-mode-select").selectOption("video");
     await page.getByTestId("countdown-select").selectOption("3");
     await page.getByTestId("quality-select").selectOption("480");
@@ -599,6 +607,7 @@ test.describe("Phase 1 — Recording Modes, Honest Diagnostics, Denied Permissio
     await page.getByTestId("block-textarea").first().fill(longLines);
 
     await page.getByTestId("tab-studio").click();
+    await page.getByTestId("layout-mode-select").selectOption("standard");
     await page.getByTestId("capture-mode-select").selectOption("video");
     await page.getByTestId("countdown-select").selectOption("0");
     await page.getByTestId("quality-select").selectOption("480");
@@ -662,7 +671,10 @@ test.describe("Phase 1 — Recording Modes, Honest Diagnostics, Denied Permissio
     // 4. Modificar posición vertical de la guía, modo lectura compacta y tamaño en vivo sin interrumpir la grabación
     await page.getByTestId("prompter-guide-pos-slider").fill("26");
     await page.getByTestId("prompter-guide-pos-slider").dispatchEvent("input");
-    await expect(page.getByTestId("eye-line-guide")).toHaveAttribute("style", /top:\s*26%/);
+    await expect(page.getByTestId("eye-line-guide")).toHaveAttribute(
+      "style",
+      /top:\s*clamp\(0px,\s*26%/
+    );
 
     await page.getByTestId("prompter-compact-toggle").check();
     await expect(page.getByTestId("prompter-content")).toHaveClass(/compact-reading/);
@@ -682,11 +694,426 @@ test.describe("Phase 1 — Recording Modes, Honest Diagnostics, Denied Permissio
     await expect(page.getByTestId("review-take-panel")).toBeVisible();
     await page.getByTestId("confirm-take-saved-btn").click();
 
-    // 5. Recargar página y verificar que las preferencias (guía 26%, modo compacto y tamaño 40px) se persistieron
+    // 5. Recargar página y verificar que las preferencias (modo Estándar, guía 26%, modo compacto y tamaño 40px) se persistieron
     await page.reload();
     await page.getByTestId("tab-prompter").click();
-    await expect(page.getByTestId("eye-line-guide")).toHaveAttribute("style", /top:\s*26%/);
+    await expect(page.getByTestId("eye-line-guide")).toHaveAttribute(
+      "style",
+      /top:\s*clamp\(0px,\s*26%/
+    );
     await expect(page.getByTestId("prompter-content")).toHaveClass(/compact-reading/);
     await expect(page.getByTestId("prompter-compact-toggle")).toBeChecked();
+  });
+});
+
+test.describe("UX-002 — Adaptive Reading Layout Modes, Flush-to-Camera Notebook, Mobile & Profiles", () => {
+  test("Notebook (<20px flush top, centered, 0% guide, full scroll) & Physical Teleprompter (H+V mirror, pure black, hideable controls, 0 hardware calls)", async ({
+    page
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await page.addInitScript(() => {
+      (window as unknown as { __gumCount: number }).__gumCount = 0;
+      if (navigator.mediaDevices?.getUserMedia) {
+        const orig = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+        navigator.mediaDevices.getUserMedia = async (c) => {
+          (window as unknown as { __gumCount: number }).__gumCount += 1;
+          return orig(c);
+        };
+      }
+    });
+
+    await page.goto("/");
+    const lines = Array.from(
+      { length: 24 },
+      (_, i) => `Línea hablada ${i + 1} al ras del borde superior bajo la cámara del portátil.`
+    ).join("\n\n");
+    await page.getByTestId("block-textarea").first().fill(lines);
+
+    // En 1280x720, Automático sugiere Notebook en escritorio (puntero fino) o Celular en dispositivos táctiles (coarse pointer)
+    await page.getByTestId("tab-studio").click();
+    await expect(page.getByTestId("layout-mode-select")).toHaveValue("auto");
+    const isCoarsePointer = await page.evaluate(() =>
+      Boolean(window.matchMedia?.("(pointer: coarse)")?.matches)
+    );
+    await expect(
+      page.getByTestId("layout-mode-select").locator('option[value="auto"]')
+    ).toContainText(isCoarsePointer ? /Celular|Mobile/ : /Notebook/);
+
+    // Seleccionar explícitamente Notebook y abrir Solo Teleprompter (lectura sin cámara/micrófono)
+    await page.getByTestId("layout-mode-select").selectOption("notebook");
+    await page.getByTestId("tab-prompter").click();
+    await expect(page.getByTestId("immersive-prompter-root")).toHaveAttribute(
+      "data-layout-mode",
+      "notebook"
+    );
+
+    // Medición exacta: ningún elemento reserva espacio sobre el scroller (y = 0) y primera línea < 20px sin recorte (>= 0)
+    const notebookMetrics = await page.evaluate(() => {
+      const scroller = document.querySelector('[data-testid="prompter-scroller"]') as HTMLElement;
+      const content = document.querySelector('[data-testid="prompter-content"]') as HTMLElement;
+      const firstLine = document.querySelector(".prompter-paragraph") as HTMLElement;
+      const sRect = scroller.getBoundingClientRect();
+      const cRect = content.getBoundingClientRect();
+      const pRect = firstLine.getBoundingClientRect();
+      return {
+        scrollerTop: sRect.top,
+        firstLineTop: pRect.top,
+        contentCenterDelta: Math.abs(cRect.left + cRect.width / 2 - window.innerWidth / 2)
+      };
+    });
+    expect(notebookMetrics.scrollerTop).toBe(0);
+    expect(notebookMetrics.firstLineTop).toBeGreaterThanOrEqual(0);
+    expect(notebookMetrics.firstLineTop).toBeLessThan(20);
+    expect(notebookMetrics.contentCenterDelta).toBeLessThanOrEqual(4);
+
+    // Abrir controles inferiores plegables (0px salto) y ajustar guía al 0% sin recorte
+    await page.getByTestId("toggle-recording-controls-btn").click();
+    await expect(page.getByTestId("recording-controls-drawer")).toBeVisible();
+    await page.getByTestId("prompter-guide-pos-slider").fill("0");
+    await page.getByTestId("prompter-guide-pos-slider").dispatchEvent("input");
+
+    const guideBox = await page.getByTestId("eye-line-guide").boundingBox();
+    expect(guideBox?.y).toBe(0);
+    expect(guideBox?.height ?? 0).toBeGreaterThanOrEqual(44);
+
+    // Desplazamiento desde la primera hasta la última línea
+    const reachedBottom = await page.getByTestId("prompter-scroller").evaluate((el) => {
+      el.scrollTop = el.scrollHeight;
+      el.dispatchEvent(new Event("scroll"));
+      return el.scrollTop > 200;
+    });
+    expect(reachedBottom).toBe(true);
+    await page.getByTestId("prompter-reset-btn").click();
+
+    // Cambiar a modo Teleprompter físico: fondo #000000, espejo H+V y controles ocultables
+    await page.getByTestId("live-layout-select").selectOption("hardware");
+    await expect(page.getByTestId("immersive-prompter-root")).toHaveAttribute(
+      "data-layout-mode",
+      "hardware"
+    );
+    const hwBg = await page
+      .getByTestId("immersive-prompter-root")
+      .evaluate((el) => getComputedStyle(el).backgroundColor);
+    expect(hwBg).toBe("rgb(0, 0, 0)");
+    await expect(page.getByTestId("prompter-content")).toHaveClass(/mirror-h/);
+
+    await page.getByTestId("toggle-recording-controls-btn").click();
+    await page.getByTestId("prompter-mirror-v").check();
+    await expect(page.getByTestId("prompter-content")).toHaveClass(/mirror-v/);
+
+    // Ocultar todos los controles para reflexión en cristal y restaurarlos con Escape
+    await page.getByTestId("quick-hide-controls-btn").click();
+    await expect(page.getByTestId("floating-controls-stack")).toHaveCount(0);
+    await expect(page.getByTestId("show-floating-controls-btn")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("floating-controls-stack")).toBeVisible();
+
+    const gumCalls = await page.evaluate(
+      () => (window as unknown as { __gumCount: number }).__gumCount
+    );
+    expect(gumCalls).toBe(0);
+  });
+
+  test("Notebook recording (<20px top, 132x76 non-overlapping preview) + live mid-recording switch to Desktop & Standard preserving logical script position and MediaRecorder", async ({
+    page,
+    browserName
+  }) => {
+    test.skip(
+      browserName !== "chromium",
+      "Fake hardware MediaStream capture flags are Chromium-specific in headless CI"
+    );
+
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await page.goto("/");
+
+    const paragraphs = Array.from(
+      { length: 28 },
+      (_, i) =>
+        `Párrafo numerado ${i + 1}: texto extenso para verificar preservación de posición lógica al cambiar de ancho de columna y modo en plena grabación activa.`
+    ).join("\n\n");
+    await page.getByTestId("block-textarea").first().fill(paragraphs);
+
+    await page.getByTestId("tab-studio").click();
+    await page.getByTestId("layout-mode-select").selectOption("notebook");
+    await page.getByTestId("capture-mode-select").selectOption("video");
+    await page.getByTestId("countdown-select").selectOption("0");
+    await page.getByTestId("quality-select").selectOption("480");
+    await page.getByTestId("enable-devices-btn").click();
+    await page.getByTestId("start-recording-btn").click();
+
+    await expect(page.getByTestId("active-recording-hud")).toHaveAttribute(
+      "data-layout-mode",
+      "notebook"
+    );
+
+    // Pausar auto-scroll y volver exactamente a scrollTop=0 para medir geometría inicial de Notebook en grabación
+    await page.getByTestId("hud-scroll-toggle-btn").click();
+    await page.getByTestId("prompter-reset-btn").click();
+
+    const nbRecGeo = await page.evaluate(() => {
+      const pip = document.querySelector('[data-testid="hud-pip-slot"]') as HTMLElement;
+      const controls = document.querySelector(
+        '[data-testid="floating-controls-stack"]'
+      ) as HTMLElement;
+      const content = document.querySelector('[data-testid="prompter-content"]') as HTMLElement;
+      const firstLine = document.querySelector(".prompter-paragraph") as HTMLElement;
+      const pipBox = pip.getBoundingClientRect();
+      const ctrlBox = controls.getBoundingClientRect();
+      const contentBox = content.getBoundingClientRect();
+      const lineBox = firstLine.getBoundingClientRect();
+      return {
+        pipWidth: Math.round(pipBox.width),
+        pipHeight: Math.round(pipBox.height),
+        firstLineTop: lineBox.top,
+        leftGapPreviewToText: contentBox.left - pipBox.right,
+        rightGapTextToControls: ctrlBox.left - contentBox.right
+      };
+    });
+
+    expect(nbRecGeo.pipWidth).toBe(132);
+    expect(nbRecGeo.pipHeight).toBe(76);
+    expect(nbRecGeo.firstLineTop).toBeGreaterThanOrEqual(0);
+    expect(nbRecGeo.firstLineTop).toBeLessThan(20);
+    expect(nbRecGeo.leftGapPreviewToText).toBeGreaterThanOrEqual(16);
+    expect(nbRecGeo.rightGapTextToControls).toBeGreaterThanOrEqual(16);
+    await expect(page.getByTestId("fullscreen-toggle-btn")).toBeVisible();
+
+    // Desplazar hasta el párrafo 10, capturar su clave lógica y cambiar en vivo a Escritorio -> Estándar -> Notebook
+    const targetParaKey = await page.evaluate(() => {
+      const scroller = document.querySelector('[data-testid="prompter-scroller"]') as HTMLElement;
+      const tenth = scroller.querySelectorAll<HTMLElement>("[data-para-key]")[9];
+      if (!tenth) return null;
+      scroller.scrollTop = tenth.offsetTop - 16;
+      scroller.dispatchEvent(new Event("scroll"));
+      return tenth.dataset.paraKey ?? null;
+    });
+    expect(targetParaKey).not.toBeNull();
+
+    // Cambiar a modo Escritorio sin cortar MediaRecorder
+    await page.getByTestId("live-layout-select").selectOption("desktop");
+    await expect(page.getByTestId("active-recording-hud")).toHaveAttribute(
+      "data-layout-mode",
+      "desktop"
+    );
+
+    // Configurar Escritorio: alineación derecha y vista previa en esquina inferior derecha
+    await page.getByTestId("toggle-recording-controls-btn").click();
+    await page.getByTestId("prompter-align-select").selectOption("right");
+    await page.getByTestId("prompter-preview-pos-select").selectOption("bottom-right");
+    await expect(page.getByTestId("prompter-content")).toHaveClass(/align-right/);
+    await expect(page.getByTestId("floating-preview-stack")).toHaveClass(/pos-bottom-right/);
+
+    // Comprobar que el párrafo 10 sigue posicionado en la zona superior de lectura (no volvió a 0)
+    const desktopAnchorCheck = await page.evaluate((key) => {
+      const scroller = document.querySelector('[data-testid="prompter-scroller"]') as HTMLElement;
+      const node = scroller.querySelector<HTMLElement>(`[data-para-key="${key}"]`);
+      if (!node) return { scrollTop: scroller.scrollTop, deltaFromTop: 9999 };
+      return {
+        scrollTop: scroller.scrollTop,
+        deltaFromTop: Math.abs(node.getBoundingClientRect().top - 30)
+      };
+    }, targetParaKey);
+    expect(desktopAnchorCheck.scrollTop).toBeGreaterThan(150);
+    expect(desktopAnchorCheck.deltaFromTop).toBeLessThan(85);
+
+    // Cambiar también a Estándar en plena grabación y detener toma
+    await page.getByTestId("live-layout-select").selectOption("standard");
+    await expect(page.getByTestId("hud-top-strip")).toBeVisible();
+    await page.waitForTimeout(700);
+    await page.getByTestId("stop-recording-btn").click();
+
+    // Confirmar que MediaRecorder nunca se interrumpió y generó un contenedor reproducible
+    await expect(page.getByTestId("review-take-panel")).toBeVisible();
+    const playable = await page
+      .getByTestId("review-video-player")
+      .evaluate((v: HTMLVideoElement) => v.error === null);
+    expect(playable).toBe(true);
+  });
+
+  test("Mobile portrait & landscape adaptation, non-overlapping touch controls, hideable preview, script continuity on rotation, and 9:16 recording while screen is landscape", async ({
+    page,
+    browserName
+  }) => {
+    test.skip(
+      browserName !== "chromium",
+      "Fake hardware MediaStream capture flags are Chromium-specific in headless CI"
+    );
+
+    // 1. Iniciar en teléfono vertical (390x844) pero solicitando formato 9:16
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/");
+
+    const mobileLines = Array.from(
+      { length: 24 },
+      (_, i) => `Bloque móvil línea ${i + 1}: lectura fluida cercana a la cámara frontal.`
+    ).join("\n\n");
+    await page.getByTestId("block-textarea").first().fill(mobileLines);
+
+    await page.getByTestId("tab-studio").click();
+    await page.getByTestId("layout-mode-select").selectOption("mobile");
+    await page.getByTestId("capture-mode-select").selectOption("video");
+    await page.getByTestId("aspect-select").selectOption("9:16");
+    await page.getByTestId("quality-select").selectOption("480");
+    await page.getByTestId("countdown-select").selectOption("0");
+    await page.getByTestId("enable-devices-btn").click();
+    await page.getByTestId("start-recording-btn").click();
+
+    await expect(page.getByTestId("mobile-touch-dock")).toBeVisible();
+    await page.getByTestId("hud-scroll-toggle-btn").click();
+
+    // Verificar controles táctiles (>= 44px), botón Detener visible y cero superposición entre scroller, preview y barra táctil
+    const portraitGeo = await page.evaluate(() => {
+      const scroller = document.querySelector('[data-testid="prompter-scroller"]') as HTMLElement;
+      const pip = document.querySelector('[data-testid="hud-pip-slot"]') as HTMLElement;
+      const dock = document.querySelector('[data-testid="mobile-touch-dock"]') as HTMLElement;
+      const stopBtn = document.querySelector('[data-testid="stop-recording-btn"]') as HTMLElement;
+      return {
+        scrollerBottom: scroller.getBoundingClientRect().bottom,
+        pipTop: pip.getBoundingClientRect().top,
+        dockTop: dock.getBoundingClientRect().top,
+        stopBtnHeight: stopBtn.getBoundingClientRect().height
+      };
+    });
+    expect(portraitGeo.stopBtnHeight).toBeGreaterThanOrEqual(44);
+    expect(portraitGeo.scrollerBottom).toBeLessThanOrEqual(portraitGeo.pipTop + 2);
+    expect(portraitGeo.scrollerBottom).toBeLessThanOrEqual(portraitGeo.dockTop + 2);
+
+    // Ocultar y volver a mostrar vista previa en móvil sin detener grabación
+    await page.getByTestId("mobile-preview-toggle-btn").click();
+    await expect(page.getByTestId("hud-pip-slot")).toHaveCount(0);
+    await page.getByTestId("mobile-preview-toggle-btn").click();
+    await expect(page.getByTestId("hud-pip-slot")).toBeVisible();
+
+    // Avanzar al párrafo 8 antes de girar el teléfono
+    const rotatedParaKey = await page.evaluate(() => {
+      const scroller = document.querySelector('[data-testid="prompter-scroller"]') as HTMLElement;
+      const eighth = scroller.querySelectorAll<HTMLElement>("[data-para-key]")[7];
+      if (!eighth) return null;
+      scroller.scrollTop = eighth.offsetTop - 14;
+      scroller.dispatchEvent(new Event("scroll"));
+      return eighth.dataset.paraKey ?? null;
+    });
+
+    // 2. Girar teléfono a orientación HORIZONTAL (844x390) manteniendo grabación VERTICAL (9:16) activa
+    await page.setViewportSize({ width: 844, height: 390 });
+    await expect(page.getByTestId("mobile-landscape-rail")).toBeVisible();
+
+    const landscapeGeo = await page.evaluate((key) => {
+      const scroller = document.querySelector('[data-testid="prompter-scroller"]') as HTMLElement;
+      const rail = document.querySelector('[data-testid="mobile-landscape-rail"]') as HTMLElement;
+      const node = scroller.querySelector<HTMLElement>(`[data-para-key="${key}"]`);
+      return {
+        scrollerRight: scroller.getBoundingClientRect().right,
+        railLeft: rail.getBoundingClientRect().left,
+        scrollTop: scroller.scrollTop,
+        paraTop: node ? node.getBoundingClientRect().top : 9999
+      };
+    }, rotatedParaKey);
+
+    expect(landscapeGeo.scrollerRight).toBeLessThanOrEqual(landscapeGeo.railLeft + 2);
+    expect(landscapeGeo.scrollTop).toBeGreaterThan(100);
+    expect(Math.abs(landscapeGeo.paraTop - 18)).toBeLessThan(80);
+
+    await page.waitForTimeout(900);
+    await page.getByTestId("stop-recording-btn").click();
+
+    // 3. Verificar que aunque la pantalla estaba en horizontal (844x390), el video grabado mantuvo relación vertical 9:16 (alto > ancho)
+    await expect(page.getByTestId("review-take-panel")).toBeVisible();
+    const recordedDims = await page
+      .getByTestId("review-video-player")
+      .evaluate(async (vid: HTMLVideoElement) => {
+        if (vid.readyState < 1) {
+          await new Promise<void>((res, rej) => {
+            vid.onloadedmetadata = () => res();
+            vid.onerror = () => rej(new Error("Metadata decode failed"));
+          });
+        }
+        return { w: vid.videoWidth, h: vid.videoHeight };
+      });
+    expect(recordedDims.h).toBeGreaterThan(recordedDims.w);
+  });
+
+  test("persists & resets device profiles, exports/imports profiles in openprompter.project.v1, and configures AI Markdown session params without auto-activating hardware", async ({
+    page
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await page.addInitScript(() => {
+      (window as unknown as { __gumCalls: number }).__gumCalls = 0;
+      if (navigator.mediaDevices?.getUserMedia) {
+        const orig = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+        navigator.mediaDevices.getUserMedia = async (c) => {
+          (window as unknown as { __gumCalls: number }).__gumCalls += 1;
+          return orig(c);
+        };
+      }
+    });
+
+    await page.goto("/");
+    await page.getByTestId("tab-studio").click();
+    await page.getByTestId("layout-mode-select").selectOption("notebook");
+
+    // Personalizar perfil Notebook, persistir tras recarga y luego restaurar valores de fábrica
+    await page.getByTestId("tab-prompter").click();
+    await page.getByTestId("toggle-recording-controls-btn").click();
+    await page.getByTestId("prompter-fontsize-slider").fill("48");
+    await page.getByTestId("prompter-fontsize-slider").dispatchEvent("input");
+    await page.waitForTimeout(300);
+
+    await page.reload();
+    await page.getByTestId("tab-prompter").click();
+    await expect(page.getByTestId("prompter-content")).toHaveAttribute(
+      "style",
+      /font-size:\s*48px/
+    );
+
+    // Restaurar valores predeterminados de Notebook (32px) — el estado abierto del panel también se persistió tras la recarga
+    if (await page.getByTestId("recording-controls-drawer").isHidden()) {
+      await page.getByTestId("toggle-recording-controls-btn").click();
+    }
+    await page.getByTestId("drawer-reset-mode-btn").click();
+    await expect(page.getByTestId("prompter-content")).toHaveAttribute(
+      "style",
+      /font-size:\s*32px/
+    );
+
+    // Salir al editor -> Proyectos -> Pegar guion de IA con parámetros completos de sesión (layout mobile, 9:16, 1080p, 30fps)
+    await page.getByTestId("exit-immersive-btn").click();
+    await page.getByTestId("tab-projects").click();
+    await page.getByTestId("open-paste-ai").click();
+
+    const aiConfiguredSession = `---
+title: "Presentación Móvil Configurada por IA"
+locale: es
+layout: mobile
+mode: video
+aspect: 9:16
+quality: 1080
+fps: 30
+speed: 34
+font_size: 30
+width: 84
+guide: 5
+---
+
+## 1. Apertura directa
+Hola, este guion fue preparado para grabarse desde un teléfono en formato vertical a 1080p y 30 FPS.`;
+
+    await page.getByTestId("paste-ai-textarea").fill(aiConfiguredSession);
+    await page.getByTestId("confirm-paste-ai-btn").click();
+
+    await expect(page.getByTestId("project-name-input")).toHaveValue(
+      "Presentación Móvil Configurada por IA"
+    );
+    await page.getByTestId("tab-studio").click();
+    await expect(page.getByTestId("layout-mode-select")).toHaveValue("mobile");
+    await expect(page.getByTestId("aspect-select")).toHaveValue("9:16");
+    await expect(page.getByTestId("quality-select")).toHaveValue("1080");
+    await expect(page.getByTestId("fps-select")).toHaveValue("30");
+
+    // Ninguna configuración importada puede activar cámara, micrófono ni grabación automáticamente
+    const gumCalls = await page.evaluate(
+      () => (window as unknown as { __gumCalls: number }).__gumCalls
+    );
+    expect(gumCalls).toBe(0);
   });
 });

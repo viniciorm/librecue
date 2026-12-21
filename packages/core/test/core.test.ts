@@ -13,13 +13,16 @@ import {
   estimateReadingDuration,
   exportProjectToJson,
   exportProjectToMarkdown,
+  getDefaultProfileForMode,
   ImportValidationError,
+  importProjectBundleFromJson,
   importProjectFromJson,
   importProjectFromTextOrMarkdown,
   moveScriptBlock,
   ProjectSchema,
   removeScriptBlock,
   reorderScriptBlocksByIds,
+  resolveAutoLayoutMode,
   updateScriptBlock
 } from "../src/index.js";
 
@@ -219,5 +222,99 @@ Double-click the single HTML file to run offline without any server.
       const serialized = JSON.stringify(built);
       expect(serialized).not.toMatch(/TRAMA|CulturaGO|Stellar/i);
     }
+  });
+});
+
+describe("@openprompter/core — UX-002 adaptive layout profiles & MCP/AI session parameters", () => {
+  it("resolves Auto layout mode non-invasively from viewport size and coarse pointer", () => {
+    expect(
+      resolveAutoLayoutMode({ viewportWidth: 390, viewportHeight: 844, coarsePointer: true })
+    ).toBe("mobile");
+    expect(
+      resolveAutoLayoutMode({ viewportWidth: 844, viewportHeight: 390, coarsePointer: true })
+    ).toBe("mobile");
+    expect(
+      resolveAutoLayoutMode({ viewportWidth: 1366, viewportHeight: 768, coarsePointer: false })
+    ).toBe("notebook");
+    expect(
+      resolveAutoLayoutMode({ viewportWidth: 2560, viewportHeight: 1440, coarsePointer: false })
+    ).toBe("desktop");
+  });
+
+  it("maintains backward compatibility with legacy v1 projects lacking UX-002 layout fields", () => {
+    const legacyJson = JSON.stringify({
+      format: "openprompter.project.v1",
+      schemaVersion: 1,
+      exportedAt: "2026-12-20T00:00:00.000Z",
+      project: {
+        schemaVersion: 1,
+        id: "proj-legacy-1",
+        name: "Proyecto Fase 0/1 Anterior",
+        createdAt: "2026-12-20T00:00:00.000Z",
+        updatedAt: "2026-12-20T00:00:00.000Z",
+        script: {
+          id: "scr-1",
+          title: "Guion previo",
+          locale: "es",
+          targetWordsPerMinute: 135,
+          updatedAt: "2026-12-20T00:00:00.000Z",
+          blocks: [{ id: "blk-1", title: "1. Inicio", paragraphs: ["Texto previo."] }]
+        },
+        recordingConfig: {
+          mode: "video",
+          aspect: "16:9",
+          quality: 1080,
+          fps: 30
+        }
+      }
+    });
+
+    const imported = importProjectFromJson(legacyJson);
+    expect(imported.teleprompter.layoutMode).toBe("auto");
+    expect(imported.teleprompter.horizontalAlign).toBe("center");
+    expect(imported.teleprompter.showPreview).toBe(true);
+  });
+
+  it("roundtrips device layout profiles and parses full AI/MCP session directives from Markdown", () => {
+    const base = createEmptyProject({ name: "Mobile Pitch", locale: "es" });
+    const notebookCustom = {
+      ...getDefaultProfileForMode("notebook"),
+      fontSizePx: 38,
+      guideTopPercent: 3
+    };
+    const exported = exportProjectToJson(base, { notebook: notebookCustom });
+    const bundle = importProjectBundleFromJson(exported);
+    expect(bundle.deviceProfiles?.notebook?.fontSizePx).toBe(38);
+    expect(bundle.deviceProfiles?.notebook?.guideTopPercent).toBe(3);
+
+    const aiConfiguredMd = `---
+title: "Pitch Celular Vertical"
+locale: es
+wpm: 140
+layout: mobile
+mode: video
+aspect: 9:16
+quality: 1080
+fps: 30
+speed: 32
+font_size: 30
+width: 84
+guide: 5
+align: left
+---
+
+## 1. Gancho
+Hola a todas y todos desde el teléfono móvil.`;
+
+    const aiProj = importProjectFromTextOrMarkdown(aiConfiguredMd);
+    expect(aiProj.teleprompter.layoutMode).toBe("mobile");
+    expect(aiProj.recordingConfig.aspect).toBe("9:16");
+    expect(aiProj.recordingConfig.quality).toBe(1080);
+    expect(aiProj.recordingConfig.fps).toBe(30);
+    expect(aiProj.teleprompter.scrollSpeedPxPerSec).toBe(32);
+    expect(aiProj.teleprompter.fontSizePx).toBe(30);
+    expect(aiProj.teleprompter.readingWidthPercent).toBe(84);
+    expect(aiProj.teleprompter.guideTopPercent).toBe(5);
+    expect(aiProj.teleprompter.horizontalAlign).toBe("left");
   });
 });

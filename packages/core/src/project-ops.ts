@@ -63,6 +63,10 @@ export function createEmptyProject(params?: {
       ]
     },
     teleprompter: {
+      layoutMode: "auto",
+      horizontalAlign: "center",
+      horizontalOffsetPercent: 0,
+      verticalOffsetPx: 12,
       scrollSpeedPxPerSec: 28,
       fontSizePx: 34,
       lineHeight: 1.65,
@@ -73,6 +77,10 @@ export function createEmptyProject(params?: {
       mirrorHorizontal: false,
       mirrorVertical: false,
       showReadingGuide: true,
+      showPreview: true,
+      previewPosition: "top-left",
+      preferFullscreen: false,
+      hideFloatingChrome: false,
       continuousBlocks: true
     },
     recordingConfig: {

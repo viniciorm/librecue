@@ -37,7 +37,7 @@
   height: 2px;
   opacity: 0.001;
   pointer-events: none;
-  z-index: -1;
+  z-index: 60;
 }
 
 body {
@@ -517,7 +517,22 @@ label.check-field {
 
 .prompter-content {
   margin: 0 auto;
-  transition: transform 0.15s ease;
+  transition: transform 0.12s ease;
+}
+
+.prompter-content.align-left {
+  margin-left: 0;
+  margin-right: auto;
+}
+
+.prompter-content.align-center {
+  margin-left: auto;
+  margin-right: auto;
+}
+
+.prompter-content.align-right {
+  margin-left: auto;
+  margin-right: 0;
 }
 
 .prompter-content.compact-reading {
@@ -802,6 +817,280 @@ label.check-field {
   max-height: 100%;
   width: auto;
   height: auto;
+}
+
+/* =========================================================================
+   UX-002: MODOS DE LECTURA ADAPTATIVOS Y VISTA AL RAS DE LA CÁMARA
+   ========================================================================= */
+
+.layout-selector-bar {
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  padding: 10px 14px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.layout-selector-main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.layout-selector-main select {
+  width: auto;
+  font-weight: 600;
+}
+
+.layout-desc-text {
+  font-size: 13px;
+  color: var(--text-muted);
+  margin: 0;
+}
+
+/* Lienzo inmersivo desde el borde superior (y = 0) sin cabeceras que empujen el texto */
+.immersive-prompter-root {
+  position: fixed;
+  inset: 0;
+  z-index: 35;
+  background: var(--bg-reader);
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+.immersive-prompter-root.mode-hardware {
+  background: #000000;
+}
+
+.immersive-prompter-root .prompter-stage {
+  position: absolute;
+  inset: 0;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+}
+
+.immersive-prompter-root .prompter-scroller {
+  position: absolute;
+  inset: 0;
+  height: auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+}
+
+.immersive-prompter-root .prompter-bottom-spacer {
+  height: 82vh;
+}
+
+.immersive-prompter-root .eye-line-tag {
+  display: none;
+}
+
+.immersive-prompter-root .recording-bottom-dock {
+  position: fixed;
+  z-index: 44;
+}
+
+.immersive-prompter-root.mode-mobile.is-portrait .recording-bottom-dock {
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 146px);
+}
+
+@media (min-width: 720px) {
+  .immersive-prompter-root.mode-notebook .eye-line-guide,
+  .immersive-prompter-root.mode-desktop .eye-line-guide {
+    left: 184px;
+    right: 184px;
+  }
+}
+
+/* Elementos flotantes laterales (Notebook / Escritorio / Físico) */
+.floating-corner-stack {
+  position: fixed;
+  z-index: 42;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-width: 164px;
+  pointer-events: none;
+}
+
+.floating-corner-stack > * {
+  pointer-events: auto;
+}
+
+.floating-corner-stack.pos-top-left {
+  top: calc(env(safe-area-inset-top, 0px) + 10px);
+  left: calc(env(safe-area-inset-left, 0px) + 12px);
+  align-items: flex-start;
+}
+
+.floating-corner-stack.pos-top-right {
+  top: calc(env(safe-area-inset-top, 0px) + 10px);
+  right: calc(env(safe-area-inset-right, 0px) + 12px);
+  align-items: flex-end;
+}
+
+.floating-corner-stack.pos-bottom-left {
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 52px);
+  left: calc(env(safe-area-inset-left, 0px) + 12px);
+  align-items: flex-start;
+}
+
+.floating-corner-stack.pos-bottom-right {
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 52px);
+  right: calc(env(safe-area-inset-right, 0px) + 12px);
+  align-items: flex-end;
+}
+
+.floating-pill-card {
+  background: rgba(17, 24, 39, 0.9);
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  padding: 6px 9px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.48);
+  backdrop-filter: blur(8px);
+  max-width: 164px;
+}
+
+.floating-pill-card select {
+  padding: 5px 8px;
+  font-size: 12px;
+  width: 100%;
+}
+
+.floating-btn-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  justify-content: flex-end;
+}
+
+.floating-rec-mini {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 700;
+  color: #f87171;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Distribución específica Celular: barra táctil inferior en vertical y riel lateral en horizontal */
+.mobile-touch-dock {
+  position: fixed;
+  left: calc(env(safe-area-inset-left, 0px) + 8px);
+  right: calc(env(safe-area-inset-right, 0px) + 8px);
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 8px);
+  z-index: 43;
+  background: rgba(17, 24, 39, 0.94);
+  border: 1px solid var(--border-strong);
+  border-radius: 14px;
+  padding: 8px 10px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
+  backdrop-filter: blur(10px);
+}
+
+.mobile-touch-dock .btn {
+  min-height: 44px;
+  padding: 8px 12px;
+}
+
+.mobile-floating-preview {
+  position: fixed;
+  right: calc(env(safe-area-inset-right, 0px) + 12px);
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 148px);
+  z-index: 42;
+  width: 96px;
+  height: 58px;
+  background: #000;
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.55);
+}
+
+.mobile-floating-preview.pos-left {
+  left: calc(env(safe-area-inset-left, 0px) + 12px);
+  right: auto;
+}
+
+.mobile-floating-preview canvas {
+  max-width: 100%;
+  max-height: 100%;
+  width: auto;
+  height: auto;
+}
+
+.mobile-landscape-rail {
+  position: fixed;
+  top: calc(env(safe-area-inset-top, 0px) + 8px);
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 8px);
+  width: 152px;
+  z-index: 43;
+  background: rgba(17, 24, 39, 0.93);
+  border: 1px solid var(--border-strong);
+  border-radius: 12px;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 6px;
+  overflow-y: auto;
+}
+
+.mobile-landscape-rail.rail-right {
+  right: calc(env(safe-area-inset-right, 0px) + 8px);
+}
+
+.mobile-landscape-rail.rail-left {
+  left: calc(env(safe-area-inset-left, 0px) + 8px);
+}
+
+.mobile-landscape-rail .hud-pip-slot {
+  width: 100%;
+  height: 68px;
+}
+
+.mobile-landscape-rail .btn {
+  min-height: 40px;
+  width: 100%;
+  font-size: 13px;
+}
+
+.chrome-reveal-btn {
+  position: fixed;
+  right: calc(env(safe-area-inset-right, 0px) + 12px);
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 12px);
+  z-index: 45;
+  opacity: 0.42;
+  background: rgba(17, 24, 39, 0.85);
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  padding: 6px 12px;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.chrome-reveal-btn:hover,
+.chrome-reveal-btn:focus-visible {
+  opacity: 1;
 }
 
 /* Reproductor de revisión */

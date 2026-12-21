@@ -37,6 +37,7 @@
 - [x] **P1.3 — Formato de intercambio versionado y flujo IA sin MCP:** Exportación/importación `openprompter.project.v1` (`.json`), importación `.md`/`.txt` y modal *Pegar guion / IA* con generador de prompt y protección XSS/tamaño (`<= 2 MB`).
 - [x] **P1.4 — Accesibilidad, teclado e idiomas ES/EN:** Atajos documentados (`Espacio`, `R`, `↑/↓`, `Shift+↑/↓`, `+/-`, `M`, `G`, `F`, `Esc`, `?`) y selector Español/Inglés persistente.
 - [x] **P1.5 — Pruebas unitarias y E2E multi-navegador y offline (`file://`):** Suite Vitest + matriz Playwright (Chrome, Edge, Chromium, Firefox, WebKit, Android e iOS emulados) integrada en CI.
+- [x] **UX-001 & UX-002 — Modos de lectura adaptativos y teleprompter al ras de la cámara:** Distribuciones `Automático`, `Estándar`, `Notebook` (`< 20 px` del borde superior), `Celular` (vertical/horizontal con áreas seguras), `Escritorio` y `Teleprompter físico`, perfiles persistentes por dispositivo/proyecto y parámetros listos para MCP/Agent Skills.
 
 ---
 
@@ -52,6 +53,7 @@
 ### Fase 3 — Funcionalidades avanzadas *(Postergada)*
 
 - Biblioteca histórica local de múltiples grabaciones/tomas por proyecto.
+- Integraciones específicas con hardware profesional de teleprompter y pedales/controles remotos desde celular.
 - Subtítulos `SRT` / `VTT`, transcripción local/opcional y traducción de guiones.
 - Grabación de pantalla, Picture-in-Picture, portadas/contraportadas y control remoto desde celular.
 

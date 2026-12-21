@@ -3,6 +3,12 @@ export interface TeleprompterScrollCallbacks {
   onWakeLockChange?: (active: boolean) => void;
 }
 
+export interface LogicalReadingBookmark {
+  paraKey: string | null;
+  intraRatio: number;
+  overallProgress: number;
+}
+
 /**
  * Motor de desplazamiento de teleprompter:
  * - Solo ejecuta `requestAnimationFrame` mientras `scrolling === true` (cero gasto de CPU en reposo).
@@ -132,6 +138,82 @@ export class TeleprompterEngine {
     this.position = next;
     this.lastAppliedScrollTop = next;
     this.container.scrollTop = next;
+  }
+
+  /**
+   * Captura la posición lógica actual del guion (párrafo activo + proporción interna)
+   * para preservar el punto exacto de lectura aunque cambie el modo de distribución,
+   * el ancho de columna, el tamaño tipográfico o la orientación de la pantalla.
+   */
+  captureLogicalPosition(anchorOffsetPx = 18): LogicalReadingBookmark {
+    const el = this.container;
+    if (!el || el.scrollTop <= 1) {
+      return { paraKey: null, intraRatio: 0, overallProgress: 0 };
+    }
+
+    const maxScroll = Math.max(1, el.scrollHeight - el.clientHeight);
+    const overallProgress = Math.max(0, Math.min(1, el.scrollTop / maxScroll));
+    const anchorY = el.scrollTop + Math.max(0, anchorOffsetPx);
+
+    const nodes = el.querySelectorAll<HTMLElement>("[data-para-key]");
+    let matched: HTMLElement | null = null;
+    for (const node of nodes) {
+      if (node.offsetTop <= anchorY + 4) {
+        matched = node;
+      } else {
+        if (!matched) matched = node;
+        break;
+      }
+    }
+
+    if (!matched?.dataset.paraKey) {
+      return { paraKey: null, intraRatio: 0, overallProgress };
+    }
+
+    const intraRatio = Math.max(
+      0,
+      Math.min(1, (anchorY - matched.offsetTop) / Math.max(1, matched.offsetHeight))
+    );
+
+    return {
+      paraKey: matched.dataset.paraKey,
+      intraRatio,
+      overallProgress
+    };
+  }
+
+  /**
+   * Restaura una posición lógica previamente capturada tras un cambio de layout u orientación.
+   */
+  restoreLogicalPosition(bookmark: LogicalReadingBookmark, anchorOffsetPx = 18): void {
+    const el = this.container;
+    if (!el) return;
+
+    if (!bookmark.paraKey && bookmark.overallProgress <= 0) {
+      el.scrollTop = 0;
+      this.position = 0;
+      this.lastAppliedScrollTop = 0;
+      return;
+    }
+
+    const maxScroll = Math.max(0, el.scrollHeight - el.clientHeight);
+    let nextScroll = bookmark.overallProgress * maxScroll;
+
+    if (bookmark.paraKey) {
+      const nodes = el.querySelectorAll<HTMLElement>("[data-para-key]");
+      for (const node of nodes) {
+        if (node.dataset.paraKey === bookmark.paraKey) {
+          const targetAnchorY = node.offsetTop + bookmark.intraRatio * node.offsetHeight;
+          nextScroll = targetAnchorY - Math.max(0, anchorOffsetPx);
+          break;
+        }
+      }
+    }
+
+    const clamped = Math.max(0, Math.min(maxScroll, nextScroll));
+    el.scrollTop = clamped;
+    this.position = clamped;
+    this.lastAppliedScrollTop = clamped;
   }
 
   requestRecordingWakeLock(active: boolean): void {

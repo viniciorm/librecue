@@ -1,12 +1,22 @@
+import {
+  ConcreteLayoutModeSchema,
+  DEFAULT_LAYOUT_PROFILES,
+  type DeviceLayoutProfilesMap,
+  HorizontalAlignSchema,
+  LayoutModeSchema,
+  PreviewPositionSchema
+} from "./layout-profiles.js";
 import { createEmptyProject, generateId, splitTextToParagraphs } from "./project-ops.js";
 import {
   AspectRatioPresetSchema,
   CaptureModeSchema,
   EXCHANGE_FORMAT_ID,
+  FrameRatePresetSchema,
   MAX_IMPORT_BYTES,
   type Project,
   ProjectExchangeEnvelopeSchema,
   ProjectSchema,
+  QualityTierSchema,
   type ScriptBlock,
   type SupportedLocale,
   SupportedLocaleSchema
@@ -46,28 +56,36 @@ export function assertSafeImportSize(rawContent: string, maxBytes = MAX_IMPORT_B
 }
 
 /**
- * Exporta un proyecto en el formato de intercambio canónico versionado `openprompter.project.v1`,
+ * Exporta un proyecto (y opcionalmente los perfiles personalizados del dispositivo)
+ * en el formato de intercambio canónico versionado `openprompter.project.v1`,
  * apto tanto para compartir entre Web y HTML autónomo como para Agent Skills y servidor MCP.
  */
-export function exportProjectToJson(project: Project): string {
+export function exportProjectToJson(
+  project: Project,
+  deviceProfiles?: DeviceLayoutProfilesMap
+): string {
   const validated = ProjectSchema.parse(project);
+  const hasProfiles =
+    deviceProfiles && Object.values(deviceProfiles).some((profile) => profile !== undefined);
   const envelope = {
     format: EXCHANGE_FORMAT_ID,
     schemaVersion: 1 as const,
     exportedAt: new Date().toISOString(),
-    project: validated
+    project: validated,
+    ...(hasProfiles ? { deviceProfiles } : {})
   };
   return JSON.stringify(envelope, null, 2);
 }
 
-/**
- * Importa y valida estrictamente un proyecto JSON (acepta tanto el sobre `openprompter.project.v1`
- * como el objeto `ProjectSchema` directo). Regenera el ID si se solicita clonar como nuevo proyecto.
- */
-export function importProjectFromJson(
+export interface ImportedProjectBundle {
+  project: Project;
+  deviceProfiles?: DeviceLayoutProfilesMap;
+}
+
+export function importProjectBundleFromJson(
   rawJson: string,
   options?: { assignNewId?: boolean }
-): Project {
+): ImportedProjectBundle {
   assertSafeImportSize(rawJson);
 
   const trimmed = rawJson.trim();
@@ -87,9 +105,11 @@ export function importProjectFromJson(
 
   const envelopeCheck = ProjectExchangeEnvelopeSchema.safeParse(parsedUnknown);
   let project: Project;
+  let deviceProfiles: DeviceLayoutProfilesMap | undefined;
 
   if (envelopeCheck.success) {
     project = envelopeCheck.data.project;
+    deviceProfiles = envelopeCheck.data.deviceProfiles;
   } else {
     const directCheck = ProjectSchema.safeParse(parsedUnknown);
     if (!directCheck.success) {
@@ -105,7 +125,7 @@ export function importProjectFromJson(
     project = directCheck.data;
   }
 
-  // Sincronizar velocidad/tamaño heredados si provienen de una plantilla Fase 0 sin objeto teleprompter explícito
+  // Migración compatible con archivos openprompter.project.v1 anteriores
   const syncedProject: Project = {
     ...project,
     ...(options?.assignNewId ? { id: generateId("proj") } : {}),
@@ -117,7 +137,21 @@ export function importProjectFromJson(
     }
   };
 
-  return syncedProject;
+  return {
+    project: syncedProject,
+    ...(deviceProfiles ? { deviceProfiles } : {})
+  };
+}
+
+/**
+ * Importa y valida estrictamente un proyecto JSON (acepta tanto el sobre `openprompter.project.v1`
+ * como el objeto `ProjectSchema` directo). Regenera el ID si se solicita clonar como nuevo proyecto.
+ */
+export function importProjectFromJson(
+  rawJson: string,
+  options?: { assignNewId?: boolean }
+): Project {
+  return importProjectBundleFromJson(rawJson, options).project;
 }
 
 interface ParsedFrontmatter {
@@ -295,8 +329,68 @@ export function importProjectFromTextOrMarkdown(
   const validWpm =
     Number.isFinite(wpmNum) && wpmNum >= 60 && wpmNum <= 300 ? Math.round(wpmNum) : 135;
 
+  const parsedLayout = LayoutModeSchema.safeParse(metadata.layout);
+  const concreteCheck = ConcreteLayoutModeSchema.safeParse(metadata.layout);
+  const modePreset = concreteCheck.success ? DEFAULT_LAYOUT_PROFILES[concreteCheck.data] : null;
+
+  const parsedAlign = HorizontalAlignSchema.safeParse(metadata.align);
+  const parsedPreviewPos = PreviewPositionSchema.safeParse(metadata.preview_pos);
+
+  const speedNum = Number(metadata.speed);
+  const fontNum = Number(metadata.font_size);
+  const widthNum = Number(metadata.width);
+  const guideNum = Number(metadata.guide);
+  const vOffsetNum = Number(metadata.vertical_offset);
+
   const parsedAspect = AspectRatioPresetSchema.safeParse(metadata.aspect);
   const parsedMode = CaptureModeSchema.safeParse(metadata.mode);
+  const parsedQuality = QualityTierSchema.safeParse(Number(metadata.quality));
+  const parsedFps = FrameRatePresetSchema.safeParse(Number(metadata.fps));
+
+  const nextTeleprompter = {
+    ...base.teleprompter,
+    ...(modePreset
+      ? {
+          horizontalAlign: modePreset.horizontalAlign,
+          horizontalOffsetPercent: modePreset.horizontalOffsetPercent,
+          verticalOffsetPx: modePreset.verticalOffsetPx,
+          guideTopPercent: modePreset.guideTopPercent,
+          readingWidthPercent: modePreset.readingWidthPercent,
+          fontSizePx: modePreset.fontSizePx,
+          lineHeight: modePreset.lineHeight,
+          scrollSpeedPxPerSec: modePreset.scrollSpeedPxPerSec,
+          compactReadingMode: modePreset.compactReadingMode,
+          mirrorHorizontal: modePreset.mirrorHorizontal,
+          mirrorVertical: modePreset.mirrorVertical,
+          showReadingGuide: modePreset.showReadingGuide,
+          showPreview: modePreset.showPreview,
+          previewPosition: modePreset.previewPosition,
+          recordingControlsCollapsed: modePreset.controlsCollapsed,
+          preferFullscreen: modePreset.preferFullscreen
+        }
+      : {}),
+    ...(parsedLayout.success ? { layoutMode: parsedLayout.data } : {}),
+    ...(parsedAlign.success ? { horizontalAlign: parsedAlign.data } : {}),
+    ...(parsedPreviewPos.success ? { previewPosition: parsedPreviewPos.data } : {}),
+    ...(Number.isFinite(speedNum) && speedNum >= 4 && speedNum <= 160
+      ? { scrollSpeedPxPerSec: speedNum }
+      : {}),
+    ...(Number.isFinite(fontNum) && fontNum >= 18 && fontNum <= 84
+      ? { fontSizePx: Math.round(fontNum) }
+      : {}),
+    ...(Number.isFinite(widthNum) && widthNum >= 28 && widthNum <= 100
+      ? { readingWidthPercent: Math.round(widthNum) }
+      : {}),
+    ...(Number.isFinite(guideNum) && guideNum >= 0 && guideNum <= 70
+      ? { guideTopPercent: Math.round(guideNum) }
+      : {}),
+    ...(Number.isFinite(vOffsetNum) && vOffsetNum >= 0 && vOffsetNum <= 240
+      ? { verticalOffsetPx: Math.round(vOffsetNum) }
+      : {}),
+    ...(metadata.show_preview === "true" || metadata.show_preview === "false"
+      ? { showPreview: metadata.show_preview === "true" }
+      : {})
+  };
 
   return {
     ...base,
@@ -307,10 +401,15 @@ export function importProjectFromTextOrMarkdown(
       targetWordsPerMinute: validWpm,
       blocks
     },
+    teleprompter: nextTeleprompter,
     recordingConfig: {
       ...base.recordingConfig,
       ...(parsedAspect.success ? { aspect: parsedAspect.data } : {}),
-      ...(parsedMode.success ? { mode: parsedMode.data } : {})
+      ...(parsedMode.success ? { mode: parsedMode.data } : {}),
+      ...(parsedQuality.success ? { quality: parsedQuality.data } : {}),
+      ...(parsedFps.success ? { fps: parsedFps.data } : {}),
+      scrollSpeedPxPerSec: nextTeleprompter.scrollSpeedPxPerSec,
+      fontSizePx: nextTeleprompter.fontSizePx
     }
   };
 }
@@ -325,8 +424,16 @@ export function exportProjectToMarkdown(project: Project): string {
     `title: "${project.name.replace(/"/g, '\\"')}"`,
     `locale: ${project.script.locale}`,
     `wpm: ${project.script.targetWordsPerMinute}`,
-    `aspect: ${project.recordingConfig.aspect}`,
+    `layout: ${project.teleprompter.layoutMode}`,
     `mode: ${project.recordingConfig.mode}`,
+    `aspect: ${project.recordingConfig.aspect}`,
+    `quality: ${project.recordingConfig.quality}`,
+    `fps: ${project.recordingConfig.fps}`,
+    `speed: ${project.teleprompter.scrollSpeedPxPerSec}`,
+    `font_size: ${project.teleprompter.fontSizePx}`,
+    `width: ${project.teleprompter.readingWidthPercent}`,
+    `guide: ${project.teleprompter.guideTopPercent}`,
+    `align: ${project.teleprompter.horizontalAlign}`,
     "---",
     "",
     `# ${project.name}`,

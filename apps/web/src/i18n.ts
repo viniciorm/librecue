@@ -79,6 +79,42 @@ export const UI_STRINGS = {
     prompterWidth: "Ancho columna",
     prompterCompactMode: "Lectura compacta (foco central)",
     prompterGuidePos: "Altura guía",
+    prompterVerticalOffset: "Margen superior texto",
+    prompterHorizontalAlign: "Alineación horizontal",
+    alignLeft: "Izquierda",
+    alignCenter: "Centro",
+    alignRight: "Derecha",
+    prompterHorizontalOffset: "Desplazamiento lateral",
+    previewShowLabel: "Mostrar vista previa",
+    previewHideBtn: "Ocultar cámara",
+    previewShowBtn: "Mostrar cámara",
+    previewPosLabel: "Posición vista previa",
+    posTopLeft: "Arriba izquierda",
+    posTopRight: "Arriba derecha",
+    posBottomLeft: "Abajo izquierda",
+    posBottomRight: "Abajo derecha",
+    hideAllControlsBtn: "Ocultar controles",
+    showAllControlsBtn: "Mostrar controles",
+    exitImmersiveBtn: "← Editor",
+    resetModeDefaultsBtn: "↺ Restaurar modo",
+    layoutModeLabel: "Modo de lectura",
+    layoutAuto: "Automático",
+    layoutStandard: "Estándar",
+    layoutNotebook: "Notebook",
+    layoutMobile: "Celular",
+    layoutDesktop: "Escritorio",
+    layoutHardware: "Teleprompter físico",
+    layoutSuggestedPrefix: "Sugerido",
+    layoutDescAuto: "Elige automáticamente la mejor distribución según tu pantalla y orientación.",
+    layoutDescStandard: "Barra superior clásica con vista previa y zona de lectura debajo.",
+    layoutDescNotebook:
+      "Texto al ras del borde superior y centrado bajo la cámara del portátil, sin barras arriba.",
+    layoutDescMobile:
+      "Adaptado a teléfonos y tablets en vertical u horizontal, respetando áreas seguras.",
+    layoutDescDesktop:
+      "Posición horizontal y vertical ajustable para monitores externos y cámaras laterales.",
+    layoutDescHardware:
+      "Fondo negro puro, espejo y controles ocultables para equipos con cristal reflectante.",
     showRecordingControlsBtn: "⚙ Ajustes de lectura ▲",
     hideRecordingControlsBtn: "⚙ Ocultar ajustes ▼",
     prompterContinuous: "Leer todos los bloques seguidos",
@@ -257,6 +293,43 @@ export const UI_STRINGS = {
     prompterWidth: "Reading width",
     prompterCompactMode: "Compact reading (eye focus)",
     prompterGuidePos: "Guide height",
+    prompterVerticalOffset: "Top text offset",
+    prompterHorizontalAlign: "Horizontal position",
+    alignLeft: "Left",
+    alignCenter: "Center",
+    alignRight: "Right",
+    prompterHorizontalOffset: "Horizontal shift",
+    previewShowLabel: "Show camera preview",
+    previewHideBtn: "Hide preview",
+    previewShowBtn: "Show preview",
+    previewPosLabel: "Preview corner",
+    posTopLeft: "Top left",
+    posTopRight: "Top right",
+    posBottomLeft: "Bottom left",
+    posBottomRight: "Bottom right",
+    hideAllControlsBtn: "Hide controls",
+    showAllControlsBtn: "Show controls",
+    exitImmersiveBtn: "← Editor",
+    resetModeDefaultsBtn: "↺ Reset mode",
+    layoutModeLabel: "Reading layout",
+    layoutAuto: "Automatic",
+    layoutStandard: "Standard",
+    layoutNotebook: "Notebook",
+    layoutMobile: "Mobile",
+    layoutDesktop: "Desktop",
+    layoutHardware: "Physical teleprompter",
+    layoutSuggestedPrefix: "Suggested",
+    layoutDescAuto:
+      "Automatically picks the best reading layout for your screen size and orientation.",
+    layoutDescStandard: "Classic top status bar with camera preview and reading area underneath.",
+    layoutDescNotebook:
+      "Places text flush with the top edge centered under a laptop camera, with floating side controls.",
+    layoutDescMobile:
+      "Optimized for phones and tablets in portrait or landscape, respecting safe areas.",
+    layoutDescDesktop:
+      "Adjustable horizontal and vertical reading position for external monitors and webcams.",
+    layoutDescHardware:
+      "Pure black high-contrast mirror view with hideable controls for beam-splitter glass.",
     showRecordingControlsBtn: "⚙ Reading controls ▲",
     hideRecordingControlsBtn: "⚙ Hide controls ▼",
     prompterContinuous: "Read all blocks continuously",
@@ -373,8 +446,15 @@ export function buildSuggestedAiPrompt(locale: SupportedLocale): string {
 title: "My Presentation Title"
 locale: en
 wpm: 135
-aspect: 16:9
+layout: notebook
 mode: video
+aspect: 16:9
+quality: 1080
+fps: 30
+speed: 28
+font_size: 32
+width: 44
+guide: 2
 ---
 
 # My Presentation Title
@@ -396,8 +476,15 @@ Continue with natural spoken blocks...`;
 title: "Título de mi presentación"
 locale: es
 wpm: 135
-aspect: 16:9
+layout: notebook
 mode: video
+aspect: 16:9
+quality: 1080
+fps: 30
+speed: 28
+font_size: 32
+width: 44
+guide: 2
 ---
 
 # Título de mi presentación
