@@ -4,6 +4,12 @@ Todos los cambios relevantes de este proyecto se documentan en este archivo sigu
 
 ## [Unreleased]
 
+### Changed
+- **UX-001 — Proximidad del texto a la cámara y barra inferior plegable durante la grabación (`packages/core`, `apps/web`):**
+  - Se conserva intacta la tira superior (`.hud-top-strip`) con la vista previa `132 × 76 px` en la esquina superior izquierda, indicador `REC`, cronómetro, vúmetro, botón de pausa/inicio de lectura y botón de detención.
+  - Los controles de velocidad, tamaño, interlineado, ancho de columna, modo de lectura compacta, altura de guía y espejo se trasladaron durante la grabación a una **barra inferior plegable superpuesta (`.recording-bottom-dock`)**, evitando cualquier desplazamiento o salto vertical (`0 px`) del texto al mostrarla u ocultarla y permitiendo ajustes en vivo sin interrumpir `MediaRecorder`.
+  - Se redujo el relleno muerto superior del lector para acercar las primeras líneas habladas al borde de la cámara, se añadió ajuste vertical persistente de la guía de lectura (`guideTopPercent`, `4 %–65 %`) y un **Modo de lectura compacta (`compactReadingMode`, máx. `540 px`)** para minimizar el movimiento ocular lateral.
+
 ### Fixed
 - **BUG-001 — Eliminación de monitoreo involuntario de micrófono por parlantes (`apps/web`):**
   - **Causa raíz:** El elemento `<video>` oculto utilizado como fuente de decodificación de cuadros para la vista previa (`hiddenSourceVideo`) recibía el `MediaStream` combinado de cámara + micrófono (`this.sourceVideo.srcObject = stream`), mientras que `h("video", { attrs: { muted: true } })` invocaba únicamente `setAttribute("muted", "")` (que en el estándar HTML modifica `defaultMuted`, dejando la propiedad de ejecución `HTMLMediaElement.muted` en `false` y `volume = 1`). Al ejecutar `sourceVideo.play()`, el navegador reproducía la pista de audio en vivo por los parlantes del equipo.

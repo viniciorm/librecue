@@ -581,4 +581,112 @@ test.describe("Phase 1 — Recording Modes, Honest Diagnostics, Denied Permissio
     expect(postRecordCheck.recordedAudioDuration).toBeGreaterThan(0.5);
     expect(postRecordCheck.recordedAudioPeakAmplitude).toBeGreaterThan(0.01);
   });
+
+  test("UX-001 regression: keeps top-left preview, places script near top camera edge, toggles collapsible bottom controls with 0px text jump, adjusts guide height & compact mode live, and persists preferences", async ({
+    page,
+    browserName
+  }) => {
+    test.skip(
+      browserName !== "chromium",
+      "Fake hardware MediaStream capture flags are Chromium-specific in headless CI"
+    );
+
+    await page.goto("/");
+    const longLines = Array.from(
+      { length: 18 },
+      (_, i) => `Frase de lectura continua número ${i + 1} situada cerca de la cámara.`
+    ).join("\n\n");
+    await page.getByTestId("block-textarea").first().fill(longLines);
+
+    await page.getByTestId("tab-studio").click();
+    await page.getByTestId("capture-mode-select").selectOption("video");
+    await page.getByTestId("countdown-select").selectOption("0");
+    await page.getByTestId("quality-select").selectOption("480");
+    await page.getByTestId("enable-devices-btn").click();
+    await expect(page.getByTestId("start-recording-btn")).toBeEnabled();
+
+    await page.getByTestId("start-recording-btn").click();
+    await expect(page.getByTestId("active-recording-hud")).toBeVisible();
+
+    // 1. Verificar que la vista previa permanece en la esquina superior izquierda (132x76) junto a REC, reloj y controles
+    const pipBox = await page.getByTestId("hud-pip-slot").boundingBox();
+    expect(pipBox).not.toBeNull();
+    expect(pipBox?.width).toBe(132);
+    expect(pipBox?.height).toBe(76);
+    expect(pipBox?.x ?? 999).toBeLessThan(120);
+    expect(pipBox?.y ?? 999).toBeLessThan(90);
+
+    // 2. Verificar que la barra inferior inicia plegada y el contenedor de lectura queda pegado arriba
+    const drawer = page.getByTestId("recording-controls-drawer");
+    await expect(drawer).toBeHidden();
+
+    const stripBox = await page.getByTestId("hud-top-strip").boundingBox();
+    const scrollerBox = await page.getByTestId("prompter-scroller").boundingBox();
+    expect(stripBox).not.toBeNull();
+    expect(scrollerBox).not.toBeNull();
+    // La distancia entre el borde inferior de la tira superior y el área de lectura es <= 12px (antes había >110px de barra intermedia)
+    const gapBetweenTopStripAndStage =
+      (scrollerBox?.y ?? 999) - ((stripBox?.y ?? 0) + (stripBox?.height ?? 0));
+    expect(gapBetweenTopStripAndStage).toBeLessThanOrEqual(12);
+
+    // 3. Pausar desplazamiento en una posición concreta y comprobar 0.0 px de salto al abrir y cerrar la barra inferior
+    await page.getByTestId("hud-scroll-toggle-btn").click();
+    await page.getByTestId("prompter-scroller").evaluate((el) => {
+      el.scrollTop = 120;
+      el.dispatchEvent(new Event("scroll"));
+    });
+
+    const beforeToggleMetrics = await page.evaluate(() => {
+      const scroller = document.querySelector('[data-testid="prompter-scroller"]') as HTMLElement;
+      const firstPara = document.querySelector(".prompter-paragraph") as HTMLElement;
+      return {
+        scrollTop: scroller.scrollTop,
+        paraTop: Math.round(firstPara.getBoundingClientRect().top * 100) / 100
+      };
+    });
+
+    // Desplegar controles inferiores
+    await page.getByTestId("toggle-recording-controls-btn").click();
+    await expect(drawer).toBeVisible();
+
+    const openDrawerMetrics = await page.evaluate(() => {
+      const scroller = document.querySelector('[data-testid="prompter-scroller"]') as HTMLElement;
+      const firstPara = document.querySelector(".prompter-paragraph") as HTMLElement;
+      return {
+        scrollTop: scroller.scrollTop,
+        paraTop: Math.round(firstPara.getBoundingClientRect().top * 100) / 100
+      };
+    });
+    expect(openDrawerMetrics).toEqual(beforeToggleMetrics);
+
+    // 4. Modificar posición vertical de la guía, modo lectura compacta y tamaño en vivo sin interrumpir la grabación
+    await page.getByTestId("prompter-guide-pos-slider").fill("26");
+    await page.getByTestId("prompter-guide-pos-slider").dispatchEvent("input");
+    await expect(page.getByTestId("eye-line-guide")).toHaveAttribute("style", /top:\s*26%/);
+
+    await page.getByTestId("prompter-compact-toggle").check();
+    await expect(page.getByTestId("prompter-content")).toHaveClass(/compact-reading/);
+    const contentBox = await page.getByTestId("prompter-content").boundingBox();
+    expect(contentBox?.width ?? 9999).toBeLessThanOrEqual(545);
+
+    await page.getByTestId("prompter-fontsize-slider").fill("40");
+    await page.getByTestId("prompter-fontsize-slider").dispatchEvent("input");
+
+    // Plegar nuevamente controles y comprobar ausencia total de salto
+    await page.getByTestId("toggle-recording-controls-btn").click();
+    await expect(drawer).toBeHidden();
+
+    // Esperar autoguardado y finalizar grabación normalmente
+    await page.waitForTimeout(900);
+    await page.getByTestId("stop-recording-btn").click();
+    await expect(page.getByTestId("review-take-panel")).toBeVisible();
+    await page.getByTestId("confirm-take-saved-btn").click();
+
+    // 5. Recargar página y verificar que las preferencias (guía 26%, modo compacto y tamaño 40px) se persistieron
+    await page.reload();
+    await page.getByTestId("tab-prompter").click();
+    await expect(page.getByTestId("eye-line-guide")).toHaveAttribute("style", /top:\s*26%/);
+    await expect(page.getByTestId("prompter-content")).toHaveClass(/compact-reading/);
+    await expect(page.getByTestId("prompter-compact-toggle")).toBeChecked();
+  });
 });

@@ -453,18 +453,14 @@ export class OpenPrompterApp {
         this.applyLiveTeleprompterPrefs({ fontSizePx: nextFont });
       } else if (ev.key === "m" || ev.key === "M") {
         ev.preventDefault();
-        this.updateActiveProject((p) =>
-          updateTeleprompterPreferences(p, {
-            mirrorHorizontal: !p.teleprompter.mirrorHorizontal
-          })
-        );
+        this.applyLiveTeleprompterPrefs({
+          mirrorHorizontal: !proj.teleprompter.mirrorHorizontal
+        });
       } else if (ev.key === "g" || ev.key === "G") {
         ev.preventDefault();
-        this.updateActiveProject((p) =>
-          updateTeleprompterPreferences(p, {
-            showReadingGuide: !p.teleprompter.showReadingGuide
-          })
-        );
+        this.applyLiveTeleprompterPrefs({
+          showReadingGuide: !proj.teleprompter.showReadingGuide
+        });
       } else if (ev.key === "f" || ev.key === "F") {
         ev.preventDefault();
         void this.toggleFullscreen();
@@ -477,17 +473,53 @@ export class OpenPrompterApp {
   ): void {
     this.updateActiveProject((p) => updateTeleprompterPreferences(p, patch), false);
     const proj = this.getActiveProject();
-    this.prompter.setSpeed(proj.teleprompter.scrollSpeedPxPerSec);
+    const prefs = proj.teleprompter;
+    this.prompter.setSpeed(prefs.scrollSpeedPxPerSec);
     if (this.prompterContentEl) {
-      this.prompterContentEl.style.fontSize = `${proj.teleprompter.fontSizePx}px`;
-      this.prompterContentEl.style.lineHeight = String(proj.teleprompter.lineHeight);
-      this.prompterContentEl.style.maxWidth = `${proj.teleprompter.readingWidthPercent}%`;
-      this.prompterContentEl.classList.toggle("mirror-h", proj.teleprompter.mirrorHorizontal);
-      this.prompterContentEl.classList.toggle("mirror-v", proj.teleprompter.mirrorVertical);
+      this.prompterContentEl.style.fontSize = `${prefs.fontSizePx}px`;
+      this.prompterContentEl.style.lineHeight = String(prefs.lineHeight);
+      this.prompterContentEl.style.maxWidth = `${prefs.readingWidthPercent}%`;
+      this.prompterContentEl.classList.toggle("compact-reading", prefs.compactReadingMode);
+      this.prompterContentEl.classList.toggle("mirror-h", prefs.mirrorHorizontal);
+      this.prompterContentEl.classList.toggle("mirror-v", prefs.mirrorVertical);
     }
     if (this.prompterGuideEl) {
-      this.prompterGuideEl.hidden = !proj.teleprompter.showReadingGuide;
+      this.prompterGuideEl.hidden = !prefs.showReadingGuide;
+      this.prompterGuideEl.style.top = `${prefs.guideTopPercent}%`;
     }
+  }
+
+  private buildPrompterParagraphNodes(proj: Project): HTMLElement[] {
+    const prefs = proj.teleprompter;
+    const blocksToRead = prefs.continuousBlocks
+      ? proj.script.blocks
+      : [this.getSelectedBlock(proj)].filter((b): b is NonNullable<typeof b> => Boolean(b));
+
+    const items = blocksToRead.flatMap((blk) => {
+      const nodes: HTMLElement[] = [];
+      if (prefs.continuousBlocks && blocksToRead.length > 1) {
+        nodes.push(h("div", { className: "prompter-block-divider", text: blk.title }));
+      }
+      if (blk.notes) {
+        nodes.push(h("div", { className: "prompter-cue", text: blk.notes }));
+      }
+      if (blk.paragraphs.length === 0) {
+        nodes.push(
+          h("p", {
+            className: "prompter-paragraph muted",
+            text: t(this.locale, "emptyBlockPlaceholder")
+          })
+        );
+      } else {
+        for (const para of blk.paragraphs) {
+          nodes.push(h("p", { className: "prompter-paragraph", text: para }));
+        }
+      }
+      return nodes;
+    });
+
+    items.push(h("div", { className: "prompter-bottom-spacer" }));
+    return items;
   }
 
   private async toggleFullscreen(): Promise<void> {
@@ -772,7 +804,7 @@ export class OpenPrompterApp {
 
     const shell = h(
       "div",
-      { className: "app-shell" },
+      { className: isBusyRecording ? "app-shell recording-mode" : "app-shell" },
       !isBusyRecording && this.renderTopBar(proj),
       !isBusyRecording && this.renderNavTabs(),
       this.toastMessage &&
@@ -1448,14 +1480,15 @@ export class OpenPrompterApp {
     const fontValueSpan = h("strong", { text: `${prefs.fontSizePx}px` });
     const lhValueSpan = h("strong", { text: prefs.lineHeight.toFixed(2) });
     const widthValueSpan = h("strong", { text: `${prefs.readingWidthPercent}%` });
-
-    this.wakeLockPillEl = h("span", {
-      className: "pill success",
-      attrs: { hidden: !this.prompter.isWakeLockActive() },
-      text: t(this.locale, "wakeLockActive")
-    });
+    const guidePosValueSpan = h("strong", { text: `${prefs.guideTopPercent}%` });
 
     if (includePlayButtons) {
+      this.wakeLockPillEl = h("span", {
+        className: "pill success",
+        attrs: { hidden: !this.prompter.isWakeLockActive() },
+        text: t(this.locale, "wakeLockActive")
+      });
+
       this.scrollToggleBtnEl = h("button", {
         className: "btn primary",
         attrs: { type: "button" },
@@ -1471,6 +1504,38 @@ export class OpenPrompterApp {
         }
       });
     }
+
+    const blockPickerSelect = h(
+      "select",
+      {
+        attrs: {
+          "aria-label": t(this.locale, "prompterSelectBlock"),
+          style: "width: auto;",
+          hidden: prefs.continuousBlocks
+        },
+        on: {
+          change: (ev) => {
+            this.selectedBlockId = (ev.target as HTMLSelectElement).value;
+            const liveRecording = this.recorder.isRecording() || this.countdownRemaining !== null;
+            if (liveRecording && this.prompterContentEl) {
+              this.prompterContentEl.replaceChildren(
+                ...this.buildPrompterParagraphNodes(this.getActiveProject())
+              );
+              this.prompter.nudgeBy(0);
+            } else {
+              this.prompter.reset();
+              this.render();
+            }
+          }
+        }
+      },
+      ...proj.script.blocks.map((b) =>
+        h("option", {
+          text: b.title,
+          attrs: { value: b.id, selected: b.id === this.selectedBlockId }
+        })
+      )
+    );
 
     return h(
       "div",
@@ -1503,9 +1568,20 @@ export class OpenPrompterApp {
           on: {
             change: (ev) => {
               const continuous = (ev.target as HTMLSelectElement).value === "all";
-              this.updateActiveProject((p) =>
-                updateTeleprompterPreferences(p, { continuousBlocks: continuous })
-              );
+              blockPickerSelect.hidden = continuous;
+              const liveRecording = this.recorder.isRecording() || this.countdownRemaining !== null;
+              if (liveRecording) {
+                this.applyLiveTeleprompterPrefs({ continuousBlocks: continuous });
+                if (this.prompterContentEl) {
+                  this.prompterContentEl.replaceChildren(
+                    ...this.buildPrompterParagraphNodes(this.getActiveProject())
+                  );
+                }
+              } else {
+                this.updateActiveProject((p) =>
+                  updateTeleprompterPreferences(p, { continuousBlocks: continuous })
+                );
+              }
             }
           }
         },
@@ -1518,29 +1594,7 @@ export class OpenPrompterApp {
           attrs: { value: "single", selected: !prefs.continuousBlocks }
         })
       ),
-      !prefs.continuousBlocks &&
-        h(
-          "select",
-          {
-            attrs: {
-              "aria-label": t(this.locale, "prompterSelectBlock"),
-              style: "width: auto;"
-            },
-            on: {
-              change: (ev) => {
-                this.selectedBlockId = (ev.target as HTMLSelectElement).value;
-                this.prompter.reset();
-                this.render();
-              }
-            }
-          },
-          ...proj.script.blocks.map((b) =>
-            h("option", {
-              text: b.title,
-              attrs: { value: b.id, selected: b.id === this.selectedBlockId }
-            })
-          )
-        ),
+      blockPickerSelect,
       h(
         "label",
         { className: "slider-inline" },
@@ -1592,6 +1646,7 @@ export class OpenPrompterApp {
             step: 0.05,
             value: prefs.lineHeight
           },
+          dataset: { testid: "prompter-lineheight-slider" },
           on: {
             input: (ev) => {
               const v = Number((ev.target as HTMLInputElement).value);
@@ -1609,10 +1664,11 @@ export class OpenPrompterApp {
         h("input", {
           attrs: {
             type: "range",
-            min: 45,
+            min: 32,
             max: 100,
             value: prefs.readingWidthPercent
           },
+          dataset: { testid: "prompter-width-slider" },
           on: {
             input: (ev) => {
               const v = Number((ev.target as HTMLInputElement).value);
@@ -1622,6 +1678,44 @@ export class OpenPrompterApp {
           }
         }),
         widthValueSpan
+      ),
+      h(
+        "label",
+        { className: "slider-inline" },
+        t(this.locale, "prompterGuidePos"),
+        h("input", {
+          attrs: {
+            type: "range",
+            min: 4,
+            max: 65,
+            value: prefs.guideTopPercent
+          },
+          dataset: { testid: "prompter-guide-pos-slider" },
+          on: {
+            input: (ev) => {
+              const v = Number((ev.target as HTMLInputElement).value);
+              guidePosValueSpan.textContent = `${v}%`;
+              this.applyLiveTeleprompterPrefs({ guideTopPercent: v });
+            }
+          }
+        }),
+        guidePosValueSpan
+      ),
+      h(
+        "label",
+        { className: "check-field" },
+        h("input", {
+          attrs: { type: "checkbox", checked: prefs.compactReadingMode },
+          dataset: { testid: "prompter-compact-toggle" },
+          on: {
+            change: (ev) => {
+              this.applyLiveTeleprompterPrefs({
+                compactReadingMode: (ev.target as HTMLInputElement).checked
+              });
+            }
+          }
+        }),
+        t(this.locale, "prompterCompactMode")
       ),
       h(
         "label",
@@ -1644,6 +1738,7 @@ export class OpenPrompterApp {
         { className: "check-field" },
         h("input", {
           attrs: { type: "checkbox", checked: prefs.mirrorVertical },
+          dataset: { testid: "prompter-mirror-v" },
           on: {
             change: (ev) => {
               this.applyLiveTeleprompterPrefs({
@@ -1670,18 +1765,16 @@ export class OpenPrompterApp {
         }),
         t(this.locale, "prompterGuide")
       ),
-      this.wakeLockPillEl
+      includePlayButtons && this.wakeLockPillEl
     );
   }
 
   private renderTeleprompterStage(proj: Project): HTMLElement {
     const prefs = proj.teleprompter;
-    const blocksToRead = prefs.continuousBlocks
-      ? proj.script.blocks
-      : [this.getSelectedBlock(proj)].filter((b): b is NonNullable<typeof b> => Boolean(b));
 
     const contentClasses = [
       "prompter-content",
+      prefs.compactReadingMode ? "compact-reading" : "",
       prefs.mirrorHorizontal ? "mirror-h" : "",
       prefs.mirrorVertical ? "mirror-v" : ""
     ]
@@ -1697,29 +1790,7 @@ export class OpenPrompterApp {
         },
         dataset: { testid: "prompter-content" }
       },
-      ...blocksToRead.flatMap((blk) => {
-        const nodes: HTMLElement[] = [];
-        if (prefs.continuousBlocks && blocksToRead.length > 1) {
-          nodes.push(h("div", { className: "prompter-block-divider", text: blk.title }));
-        }
-        if (blk.notes) {
-          nodes.push(h("div", { className: "prompter-cue", text: blk.notes }));
-        }
-        if (blk.paragraphs.length === 0) {
-          nodes.push(
-            h("p", {
-              className: "prompter-paragraph muted",
-              text: t(this.locale, "emptyBlockPlaceholder")
-            })
-          );
-        } else {
-          for (const para of blk.paragraphs) {
-            nodes.push(h("p", { className: "prompter-paragraph", text: para }));
-          }
-        }
-        return nodes;
-      }),
-      h("div", { className: "prompter-bottom-spacer" })
+      ...this.buildPrompterParagraphNodes(proj)
     );
 
     this.prompterContentEl = contentNode;
@@ -1745,7 +1816,11 @@ export class OpenPrompterApp {
       "div",
       {
         className: "eye-line-guide",
-        attrs: { hidden: !prefs.showReadingGuide, "aria-hidden": "true" },
+        attrs: {
+          hidden: !prefs.showReadingGuide,
+          "aria-hidden": "true",
+          style: `top: ${prefs.guideTopPercent}%;`
+        },
         dataset: { testid: "eye-line-guide" }
       },
       h("span", { text: "▶" }),
@@ -2370,17 +2445,24 @@ export class OpenPrompterApp {
       );
     }
 
+    this.wakeLockPillEl = h("span", {
+      className: "pill success",
+      attrs: { hidden: !this.prompter.isWakeLockActive() },
+      text: t(this.locale, "wakeLockActive")
+    });
+
     let hudScrollBtn: HTMLButtonElement | null = null;
     if (!inCountdown) {
       hudScrollBtn = h("button", {
         className: "btn sm",
         attrs: { type: "button" },
+        dataset: { testid: "hud-scroll-toggle-btn" },
         text: this.prompter.isScrolling()
           ? t(this.locale, "prompterPause")
           : t(this.locale, "prompterStart"),
         on: {
           click: () => {
-            this.prompter.setSpeed(proj.teleprompter.scrollSpeedPxPerSec);
+            this.prompter.setSpeed(this.getActiveProject().teleprompter.scrollSpeedPxPerSec);
             this.prompter.toggle();
           }
         }
@@ -2388,16 +2470,62 @@ export class OpenPrompterApp {
       this.scrollToggleBtnEl = hudScrollBtn;
     }
 
+    const isCollapsedInitially = proj.teleprompter.recordingControlsCollapsed;
+    const dockPanel = h(
+      "div",
+      {
+        className: "recording-dock-panel",
+        attrs: { hidden: isCollapsedInitially },
+        dataset: { testid: "recording-controls-drawer" }
+      },
+      this.renderTeleprompterToolbar(proj, false)
+    );
+
+    const dockToggleBtn = h("button", {
+      className: "recording-dock-toggle",
+      attrs: {
+        type: "button",
+        "aria-expanded": isCollapsedInitially ? "false" : "true"
+      },
+      dataset: { testid: "toggle-recording-controls-btn" },
+      text: isCollapsedInitially
+        ? t(this.locale, "showRecordingControlsBtn")
+        : t(this.locale, "hideRecordingControlsBtn"),
+      on: {
+        click: () => {
+          const nextCollapsed = !dockPanel.hidden;
+          dockPanel.hidden = nextCollapsed;
+          dockToggleBtn.setAttribute("aria-expanded", nextCollapsed ? "false" : "true");
+          dockToggleBtn.textContent = nextCollapsed
+            ? t(this.locale, "showRecordingControlsBtn")
+            : t(this.locale, "hideRecordingControlsBtn");
+          this.applyLiveTeleprompterPrefs({ recordingControlsCollapsed: nextCollapsed });
+        }
+      }
+    });
+
+    const bottomDock = h(
+      "div",
+      { className: "recording-bottom-dock", dataset: { testid: "recording-bottom-dock" } },
+      dockPanel,
+      dockToggleBtn
+    );
+
     return h(
       "div",
       { className: "active-recording-hud", dataset: { testid: "active-recording-hud" } },
       h(
         "div",
-        { className: "hud-top-strip" },
+        { className: "hud-top-strip", dataset: { testid: "hud-top-strip" } },
         h(
           "div",
           { className: "toolbar-row" },
-          cfg.mode !== "audio" && h("div", { className: "hud-pip-slot" }, this.sharedPreviewCanvas),
+          cfg.mode !== "audio" &&
+            h(
+              "div",
+              { className: "hud-pip-slot", dataset: { testid: "hud-pip-slot" } },
+              this.sharedPreviewCanvas
+            ),
           h(
             "div",
             { className: "rec-badge" },
@@ -2410,7 +2538,8 @@ export class OpenPrompterApp {
             !inCountdown && clockSpan
           ),
           cfg.mode !== "silent" &&
-            h("div", { className: "mic-meter-track", attrs: { style: "width: 90px;" } }, micFill)
+            h("div", { className: "mic-meter-track", attrs: { style: "width: 90px;" } }, micFill),
+          this.wakeLockPillEl
         ),
         h(
           "div",
@@ -2432,8 +2561,8 @@ export class OpenPrompterApp {
               })
         )
       ),
-      this.renderTeleprompterToolbar(proj, false),
-      stage
+      stage,
+      !inCountdown && bottomDock
     );
   }
 

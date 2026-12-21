@@ -78,6 +78,14 @@ a:focus-visible,
   gap: 14px;
 }
 
+.app-shell.recording-mode {
+  padding: 6px 12px 8px;
+  gap: 6px;
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
+}
+
 .topbar {
   background: var(--bg-surface);
   border: 1px solid var(--border-color);
@@ -464,12 +472,12 @@ label.check-field {
   position: absolute;
   left: 0;
   right: 0;
-  top: 72px;
-  height: 64px;
+  top: 10%;
+  height: 62px;
   pointer-events: none;
-  border-top: 1px dashed rgba(56, 189, 248, 0.5);
-  border-bottom: 1px dashed rgba(56, 189, 248, 0.5);
-  background: rgba(56, 189, 248, 0.04);
+  border-top: 1px dashed rgba(56, 189, 248, 0.55);
+  border-bottom: 1px dashed rgba(56, 189, 248, 0.55);
+  background: rgba(56, 189, 248, 0.045);
   z-index: 4;
   display: flex;
   align-items: center;
@@ -482,22 +490,22 @@ label.check-field {
 
 .eye-line-tag {
   position: absolute;
-  top: -20px;
-  right: 12px;
+  top: 4px;
+  right: 24px;
   font-size: 11px;
   font-weight: 600;
   color: var(--accent);
-  background: rgba(9, 14, 26, 0.88);
+  background: rgba(9, 14, 26, 0.9);
   padding: 1px 8px;
   border-radius: 999px;
-  border: 1px solid rgba(56, 189, 248, 0.3);
+  border: 1px solid rgba(56, 189, 248, 0.32);
 }
 
 .prompter-scroller {
-  height: 64vh;
+  height: 68vh;
   min-height: 340px;
   overflow-y: auto;
-  padding: 72px 24px 0;
+  padding: 18px 24px 0;
   scroll-behavior: auto;
   outline: none;
 }
@@ -510,6 +518,10 @@ label.check-field {
 .prompter-content {
   margin: 0 auto;
   transition: transform 0.15s ease;
+}
+
+.prompter-content.compact-reading {
+  max-width: min(540px, 90%) !important;
 }
 
 .prompter-content.mirror-h {
@@ -525,33 +537,37 @@ label.check-field {
 }
 
 .prompter-block-divider {
-  font-size: 0.52em;
+  font-size: 0.48em;
   text-transform: uppercase;
   letter-spacing: 0.08em;
   color: var(--accent);
-  margin: 18px 0 12px;
-  padding-bottom: 4px;
+  margin: 14px 0 8px;
+  padding-bottom: 3px;
   border-bottom: 1px solid rgba(56, 189, 248, 0.25);
 }
 
+.prompter-block-divider:first-child {
+  margin-top: 0;
+}
+
 .prompter-cue {
-  font-size: 0.56em;
+  font-size: 0.52em;
   color: #fbbf24;
   background: rgba(245, 158, 11, 0.12);
   border-left: 3px solid #f59e0b;
-  padding: 6px 10px;
+  padding: 4px 10px;
   border-radius: 4px;
-  margin: 0 0 16px;
+  margin: 0 0 10px;
 }
 
 .prompter-paragraph {
-  margin: 0 0 0.85em;
+  margin: 0 0 0.8em;
   color: #ffffff;
   font-weight: 500;
 }
 
 .prompter-bottom-spacer {
-  height: 56vh;
+  height: 72vh;
 }
 
 /* Estudio de grabación y HUD cercano a la cámara */
@@ -657,21 +673,86 @@ label.check-field {
 
 /* HUD de Grabación Activa: cámara y línea de lectura arriba junto a la lente física */
 .active-recording-hud {
+  position: relative;
+  flex: 1;
+  min-height: 0;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 6px;
+}
+
+.active-recording-hud .prompter-stage {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.active-recording-hud .prompter-scroller {
+  flex: 1;
+  height: 100%;
+  min-height: 0;
+  padding: 14px 22px 0;
 }
 
 .hud-top-strip {
   background: #131c2e;
   border: 1px solid rgba(239, 68, 68, 0.45);
   border-radius: var(--radius-lg);
-  padding: 10px 14px;
+  padding: 8px 12px;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+/* Barra inferior plegable superpuesta (evita cualquier salto vertical en el texto) */
+.recording-bottom-dock {
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: 10px;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  pointer-events: none;
+}
+
+.recording-dock-toggle {
+  pointer-events: auto;
+  background: rgba(17, 24, 39, 0.92);
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  padding: 6px 14px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-main);
+  cursor: pointer;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.5);
+  backdrop-filter: blur(8px);
+}
+
+.recording-dock-toggle:hover {
+  border-color: var(--accent);
+}
+
+.recording-dock-panel {
+  pointer-events: auto;
+  width: 100%;
+  max-width: 1160px;
+  max-height: 42vh;
+  overflow-y: auto;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.68);
+  backdrop-filter: blur(10px);
+}
+
+.recording-dock-panel .prompter-controls {
+  background: rgba(17, 24, 39, 0.96);
+  border-color: var(--border-strong);
 }
 
 .rec-badge {
@@ -791,6 +872,11 @@ label.check-field {
     gap: 8px;
   }
 
+  .app-shell.recording-mode {
+    padding: 4px 6px 6px;
+    gap: 5px;
+  }
+
   .topbar {
     padding: 10px 12px;
     gap: 8px;
@@ -811,17 +897,35 @@ label.check-field {
   }
 
   .slider-inline input[type="range"] {
-    width: 82px;
+    width: 78px;
   }
 
   .prompter-scroller {
-    height: 58vh;
-    min-height: 300px;
-    padding: 58px 14px 0;
+    height: 62vh;
+    min-height: 280px;
+    padding: 14px 14px 0;
+  }
+
+  .active-recording-hud .prompter-scroller {
+    padding: 10px 12px 0;
   }
 
   .eye-line-guide {
-    top: 56px;
     height: 54px;
+  }
+
+  .eye-line-tag {
+    font-size: 10px;
+    right: 18px;
+  }
+
+  .recording-bottom-dock {
+    left: 6px;
+    right: 6px;
+    bottom: 6px;
+  }
+
+  .recording-dock-panel {
+    max-height: 44vh;
   }
 }

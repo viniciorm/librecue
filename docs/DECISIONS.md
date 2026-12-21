@@ -114,3 +114,15 @@
      - *Grabación (`MediaRecorder`):* Recibe las pistas crudas intactas (`outputStream`), preservando el 100 % de la calidad del audio grabado.
      - *Reproducción (`Revisar toma`):* Se habilita únicamente sobre el `Blob` finalizado tras liberar por completo los dispositivos de captura (`track.stop()`) y desconectar/cerrar el `AudioContext` (`disconnect()` + `close()`), evitando también bloqueos de perfil Bluetooth (HFP vs A2DP).
   2. **Monitoreo futuro:** En caso de añadir monitoreo por auriculares en una fase futura, deberá implementarse mediante un nodo `GainNode` explícito desconectado por defecto (`opt-in` del usuario).
+
+---
+
+## ADR-011: Distribución de grabación con lectura pegada al borde superior y controles inferiores superpuestos sin saltos (UX-001)
+
+- **Fecha:** 2026-12-21
+- **Estado:** Aceptada e implementada en `feat/phase-1-teleprompter`
+- **Contexto:** Durante pruebas reales de grabación (`UX-001`), la barra intermedia de ajustes tipográficos y el espaciado superior desplazaban el texto hacia la mitad de la pantalla, alejando la mirada de la cámara física.
+- **Decisión:**
+  1. Mantener en la franja superior exclusivamente la vista previa en la esquina superior izquierda (`132 × 76 px`), `REC`, cronómetro, vúmetro, pausa de lectura y detención.
+  2. Trasladar los ajustes de lectura durante la grabación a un contenedor inferior plegable con posicionamiento absoluto (`recording-bottom-dock`) manipulado directamente en el DOM (`hidden` + `applyLiveTeleprompterPrefs` sin invocar `render()`), garantizando `0 px` de salto en `scrollTop` y cero interrupción en `MediaRecorder` (sin modificar `recorder-engine.ts`).
+  3. Incorporar ajuste vertical persistente de la guía (`guideTopPercent`) y modo de columna compacta (`compactReadingMode`) en `TeleprompterPreferencesSchema`.
