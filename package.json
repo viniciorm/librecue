@@ -1,6 +1,6 @@
 {
   "name": "openprompter-monorepo",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "description": "Local-first, open-source teleprompter with audio/video recording, standalone single-file HTML distribution, and Model Context Protocol (MCP) integration.",

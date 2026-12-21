@@ -1,13 +1,13 @@
-# OpenPrompter *(Nombre provisional — Fase 2)*
+# OpenPrompter *(Nombre provisional — Pre-release `v0.2.0`)*
 
 Teleprompter moderno, gratuito, **local-first** y **open source** con grabación integrada de audio y video, distribución universal mediante un único archivo HTML autónomo sin conexión (`openprompter.html`) e integración real mediante **Model Context Protocol (MCP)** y **Agent Skills**.
 
-> **Estado actual:** **Fase 1 fusionada en `main` (`v0.1.0`) y Fase 2 implementada y verificada** en la rama `feat/phase-2-mcp` (`UX-003` lectura continua sin interrupciones, servidor `@openprompter/mcp-server` con 17 herramientas conectadas al estado real vía puente `127.0.0.1`, soporte multi-cliente Líder/Proxy, Agent Skill v0.2.0 y archivo autónomo `openprompter.html` independiente de MCP).
-> Consulta [`docs/PROJECT_STATUS.md`](./docs/PROJECT_STATUS.md) para ver la matriz detallada de pruebas, seguridad e integraciones verificadas vs. documentadas.
+> **Estado actual:** **Fases 1 (`v0.1.0`) y 2 (`v0.2.0`) aprobadas y fusionadas en `main`** (`UX-003` lectura continua sin interrupciones, servidor `@openprompter/mcp-server` con 17 herramientas conectadas al estado real vía puente `127.0.0.1` con credenciales de sesión revocables persistentes, interoperabilidad multi-cliente Líder/Proxy verificada en **Google Antigravity** y **OpenAI Codex**, Agent Skill `v0.2.0` y archivo autónomo `openprompter.html` independiente de MCP).
+> Consulta [`docs/PROJECT_STATUS.md`](./docs/PROJECT_STATUS.md) para ver el registro completo de pruebas manuales/automatizadas, seguridad y pendientes previos al lanzamiento público.
 
 ---
 
-## Características Implementadas (Fase 1)
+## Características Implementadas (Fases 1 y 2 — `v0.2.0`)
 
 - **Proyectos y guiones dinámicos:** Crea proyectos desde cero o desde plantillas genéricas (ES/EN); añade, renombra, duplica, elimina y reordena bloques; estimación de duración oral (`MM:SS`) por bloque y total según `WPM` configurable.
 - **Intercambio universal y flujo con cualquier IA (sin MCP):** Importa/exporta proyectos completos en JSON versionado (`openprompter.project.v1`), importa archivos `.md` / `.txt` o pega directamente la salida en Markdown/JSON generada por cualquier asistente de IA (ver [`docs/EXCHANGE_FORMAT.md`](./docs/EXCHANGE_FORMAT.md)).
@@ -20,9 +20,24 @@ Teleprompter moderno, gratuito, **local-first** y **open source** con grabación
 ## Cuatro Modalidades de Acceso (Base de Código Única)
 
 1. **Aplicación Web (`apps/web/dist/web/`):** Desplegable en cualquier servidor estático sin backend, sin cuentas ni claves API.
-2. **Archivo HTML Autónomo (`apps/web/dist/standalone/openprompter.html`):** Un único archivo autocontenido (~247 KB / ~66.5 KB gzip) con todo el HTML, CSS y JavaScript incrustados, cero CDNs, cero conexiones automáticas de red y ejecución 100 % offline mediante `file://`, descargable directamente desde la propia interfaz web.
-3. **Servidor MCP Opcional (`packages/mcp-server/`):** Servidor `stdio` oficial (`@modelcontextprotocol/server` v2.6) con 17 herramientas validadas, almacén local canónico (`~/.openprompter/projects/*.json`) operativo incluso con el navegador cerrado y puente loopback autenticado (`127.0.0.1:43110`) para sincronización bidireccional en tiempo real (ver [`integrations/README.md`](./integrations/README.md)).
-4. **Agent Skill Portable (`skills/openprompter/SKILL.md`):** Estándar abierto `agentskills.io` (autodescubierta en Antigravity vía `.agents/skills.json`), útil tanto junto al servidor MCP como sin él (generando archivos JSON/Markdown listos para pegar en `openprompter.html`).
+2. **Archivo HTML Autónomo (`apps/web/dist/standalone/openprompter.html`):** Un único archivo autocontenido (`~267 KB` / `~71 KB` gzip) con todo el HTML, CSS y JavaScript incrustados, cero CDNs, cero conexiones automáticas de red y ejecución 100 % offline mediante `file://`, descargable directamente desde la propia interfaz web y adjunto en cada release.
+3. **Servidor MCP Opcional (`packages/mcp-server/`):** Servidor `stdio` oficial (`@modelcontextprotocol/server` v2.6) con 17 herramientas validadas, almacén local canónico (`~/.openprompter/projects/*.json`) operativo incluso con el navegador cerrado, protección del guion durante grabaciones activas, resolución explícita de conflictos sin sobrescrituras silenciosas y puente loopback autenticado (`127.0.0.1:43110`) con sesiones revocables persistentes entre reinicios (ver [`integrations/README.md`](./integrations/README.md)).
+4. **Agent Skill Portable (`skills/openprompter/SKILL.md`):** Estándar abierto `agentskills.io` (autodescubierta en Google Antigravity vía `.agents/skills.json` y vinculable en `~/.codex/skills/openprompter` para OpenAI Codex), útil tanto junto al servidor MCP como sin él (generando archivos JSON/Markdown listos para pegar en `openprompter.html`).
+
+---
+
+## Instalación Rápida de MCP y Agent Skills (Opcional)
+
+OpenPrompter **no requiere MCP ni IA** para ninguna de sus funciones principales. Para conectar asistentes compatibles localmente:
+
+1. Compila el monorepo una vez (`pnpm install && pnpm run build`).
+2. Registra `node <RUTA_ABSOLUTA_AL_REPO>/packages/mcp-server/dist/index.js` con `OPENPROMPTER_BIND_HOST=127.0.0.1` y `OPENPROMPTER_PORT=43110` siguiendo las plantillas por asistente en [`integrations/README.md`](./integrations/README.md):
+   - **Verificadas en ejecución real:** Google Antigravity (`~/.gemini/config/mcp_config.json`) y OpenAI Codex (`~/.codex/config.toml`).
+   - **Documentadas (pendientes de validación previa al lanzamiento público):** Claude Code, Claude Desktop, Cursor y VS Code.
+3. Para revocar todas las sesiones del navegador y rotar el secreto local en cualquier momento:
+   ```bash
+   node packages/mcp-server/dist/index.js --revoke-sessions
+   ```
 
 ---
 

@@ -4,6 +4,10 @@ Todos los cambios relevantes de este proyecto se documentan en este archivo sigu
 
 ## [Unreleased]
 
+*(Sin cambios pendientes — Fase 3 en diseño técnico, pendiente de autorización de inicio).*
+
+## [0.2.0] - 2026-12-21
+
 ### Fixed (Fase 2)
 - **BUG-002 — Persistencia de sesiones revocables, reconexión automática tras reinicio del servidor MCP y sincronización offline (`packages/mcp-server`, `apps/web`):**
   - **Causa raíz confirmada frente a hipótesis iniciales:** El diagnóstico forense sobre `127.0.0.1:43110` (`PID 19716`) demostró que la desconexión en la prueba manual inicial se debió a (1) almacenar el token únicamente en `window.sessionStorage` (volátil entre pestañas/cierres) sin mostrar un estado visible `MCP desconectado`, y (2) descartar envíos durante caídas/suspensión de WebSocket tras inactividad prolongada (~2 h 23 min) sin respaldo HTTP `PUT` ni cola persistente; además, se confirmó en código el defecto estructural de generar el token de puente únicamente en RAM (`randomBytes(32)`), invalidando todas las sesiones ante cualquier reinicio del proceso MCP por Antigravity, Codex u otro cliente.

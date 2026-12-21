@@ -106,8 +106,22 @@ OPENPROMPTER_PORT = "43110"
 
 ---
 
-## 5. Controles de Seguridad Comunes
+## 5. Instalación y Uso de la Agent Skill Portable (`skills/openprompter/SKILL.md`)
+
+La Skill [`skills/openprompter/SKILL.md`](../skills/openprompter/SKILL.md) sigue el estándar abierto **Agent Skills (`agentskills.io`)** y funciona tanto en conjunto con `@openprompter/mcp-server` como de manera completamente independiente (generando JSON `openprompter.project.v1` o Markdown estructurado listo para pegar en `openprompter.html`):
+
+- **Google Antigravity (Verificada):** Autodescubierta en este repositorio mediante [`.agents/skills.json`](../.agents/skills.json); para instalarla globalmente, vincular `skills/openprompter` dentro de `~/.gemini/config/skills/openprompter`.
+- **OpenAI Codex Desktop & CLI (Verificada):** Disponible dentro del repositorio en `skills/openprompter/SKILL.md` o globalmente mediante Junction/copia en `~/.codex/skills/openprompter` (Windows: `New-Item -ItemType Junction -Path "$HOME\.codex\skills\openprompter" -Target "<REPO>\skills\openprompter"`).
+- **Claude Code / Cursor / VS Code (Documentada):** Copiar o enlazar `skills/openprompter/SKILL.md` en `.claude/skills/openprompter/SKILL.md` o referenciarla en las reglas del proyecto.
+- **Asistentes Web sin MCP (ChatGPT Web, Claude Web, Gemini Web):** Adjuntar `skills/openprompter/SKILL.md` en la conversación o usar el botón **«Pegar guion / IA → Copiar prompt sugerido»** dentro de `openprompter.html`.
+
+---
+
+## 6. Gestión de Sesiones, Revocación y Controles de Seguridad
 
 1. **`stdio` limpio y aislado:** Todo registro operativo va a `process.stderr`; `stdout` transporta únicamente mensajes JSON-RPC 2.0.
-2. **Loopback exclusivo (`127.0.0.1`):** El servidor rechaza arrancar si `OPENPROMPTER_BIND_HOST` es distinto de `127.0.0.1` (p. ej. `0.0.0.0`), valida `Host` contra DNS Rebinding, valida `Origin` contra CSRF y exige token aleatorio de 256 bits en `/api/*` y `/ws`.
+2. **Loopback exclusivo (`127.0.0.1`) y sesiones revocables (`BUG-002`):** El servidor rechaza arrancar fuera de `127.0.0.1`, valida `Host` (DNS Rebinding) y `Origin` (CSRF), mantiene `~/.openprompter/bridge.secret` (`0600` / `icacls`) confinado al servidor Node y emite credenciales de sesión hasheadas (`SHA-256`) en `sessions.json` mediante `#pairCode` y `wsTicket` de un solo uso.
+   - **Revocar sesión actual desde el navegador:** Botón **`✕ Desconectar`** en la barra superior.
+   - **Rotar secreto maestro y revocar todas las sesiones por CLI:** `node packages/mcp-server/dist/index.js --revoke-sessions`
+   - **Generar URL manual de emparejamiento por CLI:** `node packages/mcp-server/dist/index.js --print-pair-url`
 3. **Control humano obligatorio y protección durante grabación:** Ninguna herramienta MCP activa `getUserMedia`, inicia `MediaRecorder` ni puede alterar sin confirmación explícita el texto que el usuario está leyendo durante una grabación activa (`recording` / `countdown`).

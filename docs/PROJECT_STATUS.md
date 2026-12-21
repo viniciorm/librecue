@@ -1,9 +1,11 @@
 # Estado del Proyecto — OpenPrompter
 
 - **Última actualización:** 2026-12-21
-- **Fase actual:** **Fase 2 completada (Integración MCP `@openprompter/mcp-server`, Puente Loopback `127.0.0.1` autenticado, Agent Skill portable y `UX-003` Lectura continua)** en rama `feat/phase-2-mcp` — En espera de revisión de Pull Request y autorización antes de iniciar Fase 3.
-- **Hito anterior cerrado:** Fase 1 fusionada en `main` (`PR #1`) y etiquetada como pre-release privado `v0.1.0` conservando su `openprompter.html` autónomo (`SHA-256: 139B8C283BDE5C00247DB81D47E3D2AA05D3645863BA5297813F68B4059C2D61`).
-- **Versión en desarrollo:** `0.2.0` (Pre-release privado)
+- **Fase actual:** **Fase 2 aprobada y cerrada (`v0.2.0` en `main`)** — Integración MCP `@openprompter/mcp-server`, Puente Loopback `127.0.0.1` con credenciales de sesión revocables (`BUG-002`), interoperabilidad real verificada con **Google Antigravity** y **OpenAI Codex**, Agent Skill `v0.2.0` y `UX-003` (Lectura continua). Fase 3 en evaluación de propuesta técnica (sin iniciar código).
+- **Hitos publicados (privados):**
+  - `v0.1.0` (Cierre Fase 1 — preservado intacto con su `openprompter.html`, `SHA-256: 139B8C283BDE5C00247DB81D47E3D2AA05D3645863BA5297813F68B4059C2D61`).
+  - `v0.2.0` (Cierre Fase 2 — `PR #2` fusionado en `main` con su `openprompter.html` autónomo actualizado).
+- **Versión vigente:** `0.2.0` (Pre-release privado)
 - **Visibilidad del repositorio:** Privado (`https://github.com/viniciorm/openprompter`)
 
 ---
@@ -79,8 +81,18 @@ Cumpliendo la regla de veracidad basada en evidencia (`AGENTS.md`), se diferenci
 
 ---
 
-## 5. Decisiones Vigentes y Pendientes para Siguientes Fases
+## 5. Pendientes Obligatorios Previos al Lanzamiento Público
 
-1. **Nombre provisional conservado:** Se mantiene `OpenPrompter` y el repositorio privado `viniciorm/openprompter`; `LibreCue` continúa como candidato preferente a evaluar antes del lanzamiento público (Fase 4).
-2. **Privacidad y control humano inquebrantables:** Ninguna herramienta MCP ni mensaje WebSocket puede invocar `getUserMedia` ni iniciar `MediaRecorder`; toda activación multimedia exige gesto físico directo (`event.isTrusted === true`) del usuario en el navegador.
-3. **Fase 3 en espera de aprobación:** Biblioteca histórica multi-toma, exportación de subtítulos SRT/VTT, grabación de pantalla y control remoto móvil permanecen en backlog sin implementar hasta autorización explícita.
+1. **Pruebas reales en clientes MCP adicionales:** Validar interactivamente las integraciones documentadas en **Claude Code**, **Claude Desktop**, **Cursor** y **VS Code**.
+2. **Validación en hardware móvil y Apple físico:** Ejecutar pruebas manuales de cámara, micrófono, `Wake Lock`, `Fullscreen` y almacenamiento sobre dispositivos físicos **Android**, **iOS** y **macOS**.
+3. **Revisión independiente de seguridad MCP:** Auditoría externa del servidor `@openprompter/mcp-server`, `ws-minimal.ts` y `BridgeAuthManager` antes de abrir el repositorio o publicar paquetes en npm.
+4. **Confirmación visual final de `UX-003` en toma completa:** Validación visual de principio a fin durante una grabación completa hablada con lectura continua.
+5. **Definición del nombre definitivo del producto:** Decisión final entre `OpenPrompter` y `LibreCue` antes del despliegue público y publicación en npm (Fase 4).
+
+---
+
+## 6. Decisiones Vigentes para Siguientes Fases
+
+1. **Repositorio privado y sin publicación npm todavía:** Ambos se mantienen privados/locales hasta completar la Fase 3 y los 5 pendientes previos al lanzamiento público.
+2. **Privacidad y control humano inquebrantables:** Ninguna herramienta MCP ni mensaje WebSocket puede invocar `getUserMedia`, iniciar `MediaRecorder` ni alterar el texto hablado durante una grabación activa sin confirmación explícita del usuario.
+3. **Fase 3 sin código iniciado:** En espera de revisión y aprobación de la propuesta técnica (grabación de pantalla, cámara flotante, teleprompter para demos de software y subtítulos).
