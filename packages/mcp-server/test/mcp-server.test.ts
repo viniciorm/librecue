@@ -862,4 +862,64 @@ describe("@openprompter/mcp-server — MCP protocol, canonical store, multi-clie
       child.kill();
     }
   });
+
+  it("Phase 3 D1 + D2: configures screen recording modes, system audio, floating camera geometry, and independent mirrors via MCP without activating hardware", async () => {
+    const { client } = await bootMcpClient(0);
+    const created = await client.callTool<{ project: { id: string } }>("create_project", {
+      name: "Demo D2 Cámara Flotante MCP",
+      locale: "es"
+    });
+    const projectId = created.structuredContent?.project.id ?? "";
+    expect(projectId).toBeTruthy();
+
+    // Verify default D2 settings (medium circular bottom-right bubble)
+    const initialCfg = await client.callTool<{
+      recordingConfig: Record<string, unknown>;
+    }>("get_recording_config", { projectId });
+    expect(initialCfg.structuredContent?.recordingConfig).toMatchObject({
+      floatingCameraVisible: true,
+      floatingCameraShape: "circle",
+      floatingCameraCorner: "bottom-right",
+      floatingCameraSize: "medium",
+      floatingCameraCustomScalePct: 22,
+      floatingCameraMarginPct: 3,
+      mirrorPreview: true,
+      mirrorRecordedVideo: false
+    });
+
+    // Update all D1 + D2 parameters via configure_recording
+    const updated = await client.callTool<{
+      recordingConfig: Record<string, unknown>;
+      requiresUserAuthorizationInUi: boolean;
+    }>("configure_recording", {
+      projectId,
+      mode: "screen_cam",
+      aspect: "16:9",
+      quality: 1080,
+      fps: 30,
+      captureSystemAudio: true,
+      floatingCameraVisible: true,
+      floatingCameraShape: "rounded_rect",
+      floatingCameraCorner: "top-left",
+      floatingCameraSize: "custom",
+      floatingCameraCustomScalePct: 28,
+      floatingCameraMarginPct: 4.5,
+      mirrorPreview: true,
+      mirrorRecordedVideo: false
+    });
+    expect(updated.isError).toBeFalsy();
+    expect(updated.structuredContent?.recordingConfig).toMatchObject({
+      mode: "screen_cam",
+      captureSystemAudio: true,
+      floatingCameraVisible: true,
+      floatingCameraShape: "rounded_rect",
+      floatingCameraCorner: "top-left",
+      floatingCameraSize: "custom",
+      floatingCameraCustomScalePct: 28,
+      floatingCameraMarginPct: 4.5,
+      mirrorPreview: true,
+      mirrorRecordedVideo: false
+    });
+    expect(updated.structuredContent?.requiresUserAuthorizationInUi).toBe(true);
+  });
 });

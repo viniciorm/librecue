@@ -4,7 +4,14 @@ Todos los cambios relevantes de este proyecto se documentan en este archivo sigu
 
 ## [Unreleased]
 
-*(Sin cambios pendientes — Fase 3 en diseño técnico, pendiente de autorización de inicio).*
+### Added (Fase 3 — Rama `feat/phase-3-screen-pip-captions`, en validación manual)
+- **D1 — Grabación de pantalla (`@openprompter/core`, `@openprompter/mcp-server`, `apps/web`):**
+  - Captura de pantalla completa (`monitor`), ventana (`window`) o pestaña (`browser`) mediante `getDisplayMedia` (únicamente bajo evento físico `isTrusted === true`) en tres modalidades: `screen_cam` (pantalla + cámara + micrófono), `screen_mic` (pantalla + micrófono) y `screen_only` (solo pantalla).
+  - Captura opcional de audio de sistema o pestaña (`captureSystemAudio`) mezclada con el micrófono en un `MediaStreamAudioDestinationNode` aislado (cero conexiones a parlantes, preservando `BUG-001`), encuadre proporcional completo sin recortar bordes (`calculateContainFit`), diagnóstico honesto de superficie real, cámara superpuesta y nota sobre reducción de FPS en segundo plano, finalización automática al pulsar el botón nativo *Dejar de compartir* y recuperación de tomas interrumpidas.
+- **D2 — Cámara flotante configurable (`@openprompter/core`, `@openprompter/mcp-server`, `apps/web`, `skills/librecue`):**
+  - Formas **circular (`circle`, predeterminada)** y **rectangular redondeada (`rounded_rect` 4:3)**, **4 esquinas configurables** (`bottom-right` predeterminada, `bottom-left`, `top-right`, `top-left`), **3 tamaños predefinidos** (`small` 15 %, `medium` 22 % predeterminado, `large` 32 %) más **ajuste personalizado** (`custom`, `10 %–48 %`) y **margen configurable al borde** (`1 %–12 %`, `3 %` predeterminado).
+  - **Composición de doble lienzo con espejo independiente (`previewCanvas` vs. `recordingCanvas`):** Permite mantener vista previa espejo cómoda de la cámara (`mirrorPreview: true`) y grabación sin invertir (`mirrorRecordedVideo: false`, o viceversa) sin invertir jamás la pantalla compartida, con opción para previsualizar en vivo la orientación exacta del archivo grabado.
+  - **Control en vivo durante la grabación:** Ocultar/mostrar la cámara flotante en 1 clic y cambiar esquina, forma, tamaño, margen y espejo sin interrumpir `MediaRecorder` ni provocar saltos en el guion, con persistencia local (`AppPreferences.floatingCameraDefaults`), frontmatter Markdown (`pip_*`, `mirror_record`), configuración vía MCP (`configure_recording` / `get_recording_config`) y compatibilidad 100 % con `librecue.html` autónomo.
 
 ## [0.2.1] - 2026-12-21 (LibreCue Public Beta Release)
 

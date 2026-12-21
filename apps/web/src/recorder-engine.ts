@@ -3,7 +3,9 @@ import {
   type CaptureMode,
   calculateCenterCrop,
   calculateContainFit,
+  calculateFloatingCameraRect,
   calculateTargetDimensions,
+  type FloatingCameraOverlayRect,
   isScreenCaptureMode,
   type MediaStreamDiagnostics,
   modeUsesCamera,
@@ -103,6 +105,35 @@ function classifyDomMediaError(err: unknown): RecorderEngineError {
   return new RecorderEngineError("generic", String(err));
 }
 
+function traceOverlayClipPath(
+  ctx: CanvasRenderingContext2D,
+  rect: FloatingCameraOverlayRect,
+  isCircle: boolean
+): void {
+  ctx.beginPath();
+  if (isCircle) {
+    ctx.arc(rect.x + rect.width / 2, rect.y + rect.height / 2, rect.width / 2, 0, Math.PI * 2);
+    ctx.closePath();
+    return;
+  }
+
+  const r = Math.max(0, Math.min(rect.borderRadius, rect.width / 2, rect.height / 2));
+  if (typeof ctx.roundRect === "function") {
+    ctx.roundRect(rect.x, rect.y, rect.width, rect.height, r);
+  } else {
+    const x = rect.x;
+    const y = rect.y;
+    const w = rect.width;
+    const h = rect.height;
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
+  }
+  ctx.closePath();
+}
+
 export class RecorderEngine {
   private rawStream: MediaStream | null = null;
   private secondaryUserStream: MediaStream | null = null;
@@ -118,6 +149,9 @@ export class RecorderEngine {
   private cameraOverlayVideo: HTMLVideoElement | null = null;
   private previewCanvas: HTMLCanvasElement | null = null;
   private previewCtx: CanvasRenderingContext2D | null = null;
+  private recordingCanvas: HTMLCanvasElement | null = null;
+  private recordingCtx: CanvasRenderingContext2D | null = null;
+  private previewExactRecordedOutput = false;
 
   private rVfcHandle: number | null = null;
   private drawRafId: number | null = null;
@@ -154,6 +188,72 @@ export class RecorderEngine {
     this.sourceVideo = videoEl as VideoWithFrameCallback;
     this.previewCanvas = canvasEl;
     this.previewCtx = canvasEl.getContext("2d", { alpha: false });
+  }
+
+  private ensureRecordingCanvas(width: number, height: number): HTMLCanvasElement {
+    if (!this.recordingCanvas) {
+      this.recordingCanvas = document.createElement("canvas");
+      this.recordingCanvas.dataset.testid = "offscreen-recording-canvas";
+      this.recordingCtx = this.recordingCanvas.getContext("2d", { alpha: false });
+    }
+    if (this.recordingCanvas.width !== width) {
+      this.recordingCanvas.width = width;
+    }
+    if (this.recordingCanvas.height !== height) {
+      this.recordingCanvas.height = height;
+    }
+    return this.recordingCanvas;
+  }
+
+  /**
+   * Actualiza en caliente parámetros de composición (visibilidad, esquina, forma, tamaño, margen
+   * y espejo de la cámara flotante) SIN reiniciar flujos multimedia ni interrumpir `MediaRecorder`.
+   */
+  updateLiveConfig(nextConfig: RecordingConfig): void {
+    this.activeConfig = nextConfig;
+    if (
+      !this.isRecording() &&
+      this.rawStream &&
+      this.recordingCanvas &&
+      !isScreenCaptureMode(nextConfig.mode) &&
+      nextConfig.mode !== "audio" &&
+      nextConfig.mirrorRecordedVideo &&
+      this.outputStream === this.rawStream &&
+      typeof this.recordingCanvas.captureStream === "function"
+    ) {
+      const fps = this.diagnostics?.output?.fps ?? nextConfig.fps;
+      const captured = this.recordingCanvas.captureStream(fps);
+      for (const aTrack of this.rawStream.getAudioTracks()) {
+        captured.addTrack(aTrack);
+      }
+      this.outputStream = captured;
+      if (this.diagnostics?.output) {
+        this.diagnostics = {
+          ...this.diagnostics,
+          output: { ...this.diagnostics.output, usesCanvasCrop: true }
+        };
+        this.callbacks.onDiagnosticsChanged?.(this.diagnostics);
+      }
+    }
+    if (this.pumpingFrames) {
+      this.drawCurrentVideoFrame();
+    }
+  }
+
+  setPreviewExactRecordedOutput(exact: boolean): void {
+    this.previewExactRecordedOutput = exact;
+    if (this.pumpingFrames) {
+      this.drawCurrentVideoFrame();
+    }
+  }
+
+  isPreviewExactRecordedOutput(): boolean {
+    return this.previewExactRecordedOutput;
+  }
+
+  /** Expuesto solo para verificación determinista de píxeles grabados en pruebas E2E */
+  getRecordingCanvasForDiagnostics(): HTMLCanvasElement | null {
+    return this.recordingCanvas;
   }
 
   private ensureCameraOverlayVideoElement(): HTMLVideoElement {
@@ -354,7 +454,6 @@ export class RecorderEngine {
           : false
       });
     } catch (err) {
-      // Algunos navegadores lanzan TypeError cuando audio recibe constraints de objeto en getDisplayMedia
       if (err instanceof TypeError && config.captureSystemAudio) {
         displayStream = await navigator.mediaDevices.getDisplayMedia({
           video: true,
@@ -372,7 +471,6 @@ export class RecorderEngine {
       throw new RecorderEngineError("device_not_found", "No display video track was provided.");
     }
 
-    // Si el usuario pulsa "Dejar de compartir" en la barra nativa del navegador:
     screenVideoTrack.addEventListener(
       "ended",
       () => {
@@ -398,8 +496,8 @@ export class RecorderEngine {
             ...(config.preferredVideoDeviceId
               ? { deviceId: { exact: config.preferredVideoDeviceId } }
               : { facingMode: "user" }),
-            width: { ideal: 640 },
-            height: { ideal: 640 },
+            width: { ideal: 960 },
+            height: { ideal: 720 },
             frameRate: { ideal: Math.min(30, config.fps) }
           }
         : false;
@@ -428,7 +526,7 @@ export class RecorderEngine {
         ) {
           userStream = await navigator.mediaDevices.getUserMedia({
             video: needsCamera
-              ? { facingMode: "user", width: { ideal: 640 }, height: { ideal: 640 } }
+              ? { facingMode: "user", width: { ideal: 960 }, height: { ideal: 720 } }
               : false,
             audio: needsMic
               ? { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
@@ -453,7 +551,6 @@ export class RecorderEngine {
       this.startMicMeter(new MediaStream(effectiveAudioTracks));
     }
 
-    // Decodificador oculto para la pantalla (sin pistas de audio — BUG-001)
     this.enforceSilentPreviewElement(this.sourceVideo);
     this.previewVideoStream = new MediaStream([screenVideoTrack]);
     this.sourceVideo.srcObject = this.previewVideoStream;
@@ -461,7 +558,6 @@ export class RecorderEngine {
     this.enforceSilentPreviewElement(this.sourceVideo);
     await this.waitForVideoReady(this.sourceVideo);
 
-    // Decodificador oculto secundario para la burbuja de cámara en screen_cam (sin pistas de audio — BUG-001)
     let secondaryCamSensor: {
       width: number;
       height: number;
@@ -522,16 +618,17 @@ export class RecorderEngine {
 
     this.previewCanvas.width = effectiveW;
     this.previewCanvas.height = effectiveH;
+    const recCanvas = this.ensureRecordingCanvas(effectiveW, effectiveH);
     this.startCanvasPump(effectiveFps);
 
     if (outInfo?.usesCanvasCrop) {
-      if (typeof this.previewCanvas.captureStream !== "function") {
+      if (typeof recCanvas.captureStream !== "function") {
         throw new RecorderEngineError(
           "generic",
           "Browser does not support HTMLCanvasElement.captureStream()."
         );
       }
-      const captured = this.previewCanvas.captureStream(effectiveFps);
+      const captured = recCanvas.captureStream(effectiveFps);
       for (const aTrack of effectiveAudioTracks) {
         captured.addTrack(aTrack);
       }
@@ -655,6 +752,7 @@ export class RecorderEngine {
           fps: sensorFps,
           ...(vTrack?.label ? { deviceLabel: vTrack.label } : {})
         },
+        forceCanvasComposition: config.mirrorRecordedVideo,
         ...(chosenMime ? { mimeType: chosenMime } : {})
       });
 
@@ -665,16 +763,17 @@ export class RecorderEngine {
 
       this.previewCanvas.width = effectiveW;
       this.previewCanvas.height = effectiveH;
+      const recCanvas = this.ensureRecordingCanvas(effectiveW, effectiveH);
       this.startCanvasPump(effectiveFps);
 
       if (outInfo?.usesCanvasCrop) {
-        if (typeof this.previewCanvas.captureStream !== "function") {
+        if (typeof recCanvas.captureStream !== "function") {
           throw new RecorderEngineError(
             "generic",
             "Browser does not support HTMLCanvasElement.captureStream()."
           );
         }
-        const captured = this.previewCanvas.captureStream(effectiveFps);
+        const captured = recCanvas.captureStream(effectiveFps);
         for (const aTrack of stream.getAudioTracks()) {
           captured.addTrack(aTrack);
         }
@@ -864,107 +963,154 @@ export class RecorderEngine {
     }
   }
 
+  private drawFloatingCameraOnContext(
+    ctx: CanvasRenderingContext2D,
+    canvasWidth: number,
+    canvasHeight: number,
+    cfg: RecordingConfig,
+    mirrorCamera: boolean
+  ): void {
+    if (!cfg.floatingCameraVisible) return;
+    const camVid = this.cameraOverlayVideo;
+    if (!camVid || camVid.readyState < 2 || !camVid.videoWidth || !camVid.videoHeight) {
+      return;
+    }
+
+    const rect = calculateFloatingCameraRect({
+      canvasWidth,
+      canvasHeight,
+      shape: cfg.floatingCameraShape,
+      corner: cfg.floatingCameraCorner,
+      size: cfg.floatingCameraSize,
+      customScalePct: cfg.floatingCameraCustomScalePct,
+      marginPct: cfg.floatingCameraMarginPct
+    });
+
+    const camCrop = calculateCenterCrop(
+      camVid.videoWidth,
+      camVid.videoHeight,
+      rect.width,
+      rect.height
+    );
+    const isCircle = cfg.floatingCameraShape === "circle";
+
+    ctx.save();
+    traceOverlayClipPath(ctx, rect, isCircle);
+    ctx.clip();
+    if (mirrorCamera) {
+      ctx.translate(rect.x * 2 + rect.width, 0);
+      ctx.scale(-1, 1);
+    }
+    ctx.drawImage(
+      camVid,
+      camCrop.sx,
+      camCrop.sy,
+      camCrop.cropWidth,
+      camCrop.cropHeight,
+      rect.x,
+      rect.y,
+      rect.width,
+      rect.height
+    );
+    ctx.restore();
+
+    ctx.save();
+    traceOverlayClipPath(ctx, rect, isCircle);
+    ctx.lineWidth = Math.max(2, Math.round(Math.min(rect.width, rect.height) * 0.022));
+    ctx.strokeStyle = "rgba(56, 189, 248, 0.9)";
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  private drawScreenBaseOnContext(
+    ctx: CanvasRenderingContext2D,
+    video: HTMLVideoElement,
+    canvasWidth: number,
+    canvasHeight: number
+  ): void {
+    ctx.fillStyle = "#000000";
+    ctx.fillRect(0, 0, canvasWidth, canvasHeight);
+    const fit = calculateContainFit(video.videoWidth, video.videoHeight, canvasWidth, canvasHeight);
+    ctx.drawImage(
+      video,
+      0,
+      0,
+      video.videoWidth,
+      video.videoHeight,
+      fit.dx,
+      fit.dy,
+      fit.drawWidth,
+      fit.drawHeight
+    );
+  }
+
   private drawCurrentVideoFrame(): void {
     const video = this.sourceVideo;
-    const canvas = this.previewCanvas;
-    const ctx = this.previewCtx;
-    if (!video || !canvas || !ctx) return;
+    const previewCanvas = this.previewCanvas;
+    const previewCtx = this.previewCtx;
+    if (!video || !previewCanvas || !previewCtx) return;
     if (video.readyState < 2 || !video.videoWidth || !video.videoHeight) return;
+
+    const w = previewCanvas.width;
+    const h = previewCanvas.height;
+    const recCanvas = this.ensureRecordingCanvas(w, h);
+    const recCtx = this.recordingCtx;
+    if (!recCtx) return;
 
     const cfg = this.activeConfig;
     if (cfg && isScreenCaptureMode(cfg.mode)) {
-      ctx.fillStyle = "#000000";
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      // 1. Composición real de salida que consume MediaRecorder (espejo controlado por mirrorRecordedVideo)
+      this.drawScreenBaseOnContext(recCtx, video, w, h);
+      if (cfg.mode === "screen_cam") {
+        this.drawFloatingCameraOnContext(recCtx, w, h, cfg, cfg.mirrorRecordedVideo);
+      }
 
-      const fit = calculateContainFit(
-        video.videoWidth,
-        video.videoHeight,
-        canvas.width,
-        canvas.height
-      );
-      ctx.drawImage(
-        video,
-        0,
-        0,
-        video.videoWidth,
-        video.videoHeight,
-        fit.dx,
-        fit.dy,
-        fit.drawWidth,
-        fit.drawHeight
-      );
+      // 2. Previsualización de la composición final en interfaz (permite espejo de cámara independiente o ver salida grabada exacta)
+      const previewMirror = this.previewExactRecordedOutput
+        ? cfg.mirrorRecordedVideo
+        : cfg.mirrorPreview;
 
-      // Composición predeterminada de burbuja circular mediana inferior derecha en screen_cam
       if (
-        cfg.mode === "screen_cam" &&
-        this.cameraOverlayVideo &&
-        this.cameraOverlayVideo.readyState >= 2 &&
-        this.cameraOverlayVideo.videoWidth > 0 &&
-        this.cameraOverlayVideo.videoHeight > 0
+        cfg.mode !== "screen_cam" ||
+        !cfg.floatingCameraVisible ||
+        previewMirror === cfg.mirrorRecordedVideo
       ) {
-        const camVid = this.cameraOverlayVideo;
-        const diameter = Math.max(88, Math.round(Math.min(canvas.width, canvas.height) * 0.22));
-        const margin = Math.max(16, Math.round(Math.min(canvas.width, canvas.height) * 0.028));
-        const left = canvas.width - margin - diameter;
-        const top = canvas.height - margin - diameter;
-        const cx = left + diameter / 2;
-        const cy = top + diameter / 2;
-        const camCrop = calculateCenterCrop(
-          camVid.videoWidth,
-          camVid.videoHeight,
-          diameter,
-          diameter
-        );
-
-        ctx.save();
-        ctx.beginPath();
-        ctx.arc(cx, cy, diameter / 2, 0, Math.PI * 2);
-        ctx.closePath();
-        ctx.clip();
-        ctx.drawImage(
-          camVid,
-          camCrop.sx,
-          camCrop.sy,
-          camCrop.cropWidth,
-          camCrop.cropHeight,
-          left,
-          top,
-          diameter,
-          diameter
-        );
-        ctx.restore();
-
-        ctx.save();
-        ctx.beginPath();
-        ctx.arc(cx, cy, diameter / 2, 0, Math.PI * 2);
-        ctx.lineWidth = Math.max(2, Math.round(diameter * 0.022));
-        ctx.strokeStyle = "rgba(56, 189, 248, 0.9)";
-        ctx.stroke();
-        ctx.restore();
+        previewCtx.drawImage(recCanvas, 0, 0);
+      } else {
+        this.drawScreenBaseOnContext(previewCtx, video, w, h);
+        this.drawFloatingCameraOnContext(previewCtx, w, h, cfg, previewMirror);
       }
 
       this.lastFrameDrawMs = performance.now();
       return;
     }
 
-    const crop = calculateCenterCrop(
-      video.videoWidth,
-      video.videoHeight,
-      canvas.width,
-      canvas.height
-    );
+    // Modos de solo cámara (video / silent): recCanvas respeta mirrorRecordedVideo y previewCanvas respeta mirrorPreview
+    const crop = calculateCenterCrop(video.videoWidth, video.videoHeight, w, h);
+    const recordMirror = Boolean(cfg?.mirrorRecordedVideo);
 
-    ctx.drawImage(
-      video,
-      crop.sx,
-      crop.sy,
-      crop.cropWidth,
-      crop.cropHeight,
-      0,
-      0,
-      canvas.width,
-      canvas.height
-    );
+    recCtx.save();
+    if (recordMirror) {
+      recCtx.translate(w, 0);
+      recCtx.scale(-1, 1);
+    }
+    recCtx.drawImage(video, crop.sx, crop.sy, crop.cropWidth, crop.cropHeight, 0, 0, w, h);
+    recCtx.restore();
+
+    const previewMirror = this.previewExactRecordedOutput
+      ? recordMirror
+      : Boolean(cfg?.mirrorPreview);
+
+    if (previewMirror === recordMirror) {
+      previewCtx.drawImage(recCanvas, 0, 0);
+    } else {
+      previewCtx.save();
+      previewCtx.translate(w, 0);
+      previewCtx.scale(-1, 1);
+      previewCtx.drawImage(recCanvas, 0, 0);
+      previewCtx.restore();
+    }
+
     this.lastFrameDrawMs = performance.now();
   }
 
@@ -1025,8 +1171,6 @@ export class RecorderEngine {
       if (!AudioContextCtor) return;
 
       const ctx = new AudioContextCtor();
-      // Aislar exclusivamente la señal de audio para análisis de nivel (vúmetro).
-      // PROHIBIDO conectar `source` o `analyser` a `ctx.destination` para evitar monitoreo por parlantes.
       const audioOnlyStream = new MediaStream(audioTracks);
       const source = ctx.createMediaStreamSource(audioOnlyStream);
       const analyser = ctx.createAnalyser();
@@ -1056,7 +1200,7 @@ export class RecorderEngine {
         this.callbacks.onMicLevel?.(levelPercent);
       }, 90);
     } catch {
-      // Si el navegador restringe Web Audio, degradar silenciosamente sin bloquear grabación
+      // Degradar silenciosamente
     }
   }
 
@@ -1069,7 +1213,7 @@ export class RecorderEngine {
       try {
         this.micSource.disconnect();
       } catch {
-        // Ignorar si ya fue desconectado
+        // Ignorar
       }
       this.micSource = null;
     }
@@ -1077,7 +1221,7 @@ export class RecorderEngine {
       try {
         this.analyser.disconnect();
       } catch {
-        // Ignorar si ya fue desconectado
+        // Ignorar
       }
       this.analyser = null;
     }

@@ -7,7 +7,7 @@
 | **Fase 0** | Diagnóstico y fundaciones | **Completada** | Auditoría del HTML base, investigación de nombre, arquitectura unificada, CI y repositorio privado. |
 | **Fase 1** | Teleprompter genérico + `openprompter.html` | **Completada (`v0.1.0` en `main`)** | Proyectos y bloques dinámicos, motor de teleprompter y grabación transparente, modos adaptativos (`UX-002`), ES/EN y HTML autónomo funcional. |
 | **Fase 2** | Integración MCP real + Agent Skill + `UX-003` + Identidad LibreCue | **Completada (`v0.2.1` Public Beta en `main`)** | Servidor MCP oficial (`stdio` + puente `127.0.0.1` con sesiones revocables), lectura continua (`UX-003`), adopción de identidad definitiva **LibreCue (`librecue.html`)** con retrocompatibilidad 100 % `openprompter.project.v1` e interoperabilidad verificada en Antigravity y Codex. |
-| **Fase 3** | Grabación de pantalla, cámara/teleprompter flotante y subtítulos | **Alcance aprobado** (rama independiente `feat/phase-3-*`, tras publicar Beta) | Grabación de pantalla, cámara flotante configurable (burbuja circular mediana inferior derecha por defecto), teleprompter flotante para demos (con aviso en captura de escritorio completo), subtítulos SRT/VTT guiados por lectura (no presentados como ASR acústico) y biblioteca local ligera de tomas. |
+| **Fase 3** | Grabación de pantalla, cámara/teleprompter flotante y subtítulos | **En desarrollo (`D1` + `D2` listos para validación manual en `feat/phase-3-screen-pip-captions`)** | Grabación de pantalla (`D1`), cámara flotante configurable (`D2`, burbuja circular mediana inferior derecha por defecto), teleprompter flotante para demos (`D3`, pendiente de aprobación de `D1+D2`), subtítulos SRT/VTT guiados por lectura (`D4`) y biblioteca local ligera de tomas. |
 | **Fase 4** | Lanzamiento estable `v1.0.0` (GA) | Planificada tras Public Beta y Fase 3 | Validación comunitaria en dispositivos físicos móviles/macOS y clientes MCP restantes, publicación en npm y release `v1.0.0`. |
 
 ---
@@ -51,12 +51,13 @@
 
 ---
 
-### Fase 3 — Funcionalidades avanzadas *(En evaluación técnica — sin iniciar implementación)*
+### Fase 3 — Funcionalidades avanzadas *(En progreso en `feat/phase-3-screen-pip-captions`, sin modificar `main`)*
 
-- Grabación de pantalla (`getDisplayMedia`) y composición opcional de cámara flotante.
-- Teleprompter flotante (`Document Picture-in-Picture` / ventana acoplable) durante demostraciones de software.
-- Generación y exportación de subtítulos (`SRT` / `VTT`) alineados por bloques/tiempo y transcripción opcional.
-- Biblioteca histórica local de múltiples grabaciones/tomas por proyecto y controles remotos opcionales.
+- [x] **D1 — Grabación de pantalla (`getDisplayMedia`):** Pantalla, ventana o pestaña en modos `screen_cam`, `screen_mic` y `screen_only`, audio de sistema opcional mezclado sin retorno (`BUG-001`), diagnóstico de superficie/resolución/FPS y guardado seguro de tomas *(en validación manual conjunta; pendiente comprobación física de FPS en segundo plano)*.
+- [x] **D2 — Cámara flotante configurable:** Circular y rectangular redondeada, 4 esquinas, 3 tamaños + escala personalizada (`10 %–48 %`), márgenes configurables (`1 %–12 %`), ocultar/mostrar y mover/redimensionar en vivo sin cortar `MediaRecorder`, espejo independiente entre vista previa y grabación, persistencia, MCP y compatibilidad con `librecue.html` *(en validación manual conjunta)*.
+- [ ] **D3 — Teleprompter flotante (`Document Picture-in-Picture` / ventana compacta):** Pendiente de aprobación de `D1 + D2`.
+- [ ] **D4 — Subtítulos (`SRT` / `VTT`) guiados por lectura:** Pendiente de aprobación previa.
+- [ ] **Opcional — Biblioteca histórica local ligera de múltiples tomas.**
 
 ---
 

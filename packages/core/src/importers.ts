@@ -11,7 +11,10 @@ import {
   AspectRatioPresetSchema,
   CaptureModeSchema,
   EXCHANGE_FORMAT_ID,
+  FloatingCameraShapeSchema,
+  FloatingCameraSizePresetSchema,
   FrameRatePresetSchema,
+  isScreenCaptureMode,
   MAX_IMPORT_BYTES,
   type Project,
   ProjectExchangeEnvelopeSchema,
@@ -346,6 +349,11 @@ export function importProjectFromTextOrMarkdown(
   const parsedMode = CaptureModeSchema.safeParse(metadata.mode);
   const parsedQuality = QualityTierSchema.safeParse(Number(metadata.quality));
   const parsedFps = FrameRatePresetSchema.safeParse(Number(metadata.fps));
+  const parsedPipShape = FloatingCameraShapeSchema.safeParse(metadata.pip_shape);
+  const parsedPipCorner = PreviewPositionSchema.safeParse(metadata.pip_corner);
+  const parsedPipSize = FloatingCameraSizePresetSchema.safeParse(metadata.pip_size);
+  const pipScaleNum = Number(metadata.pip_scale);
+  const pipMarginNum = Number(metadata.pip_margin);
 
   const nextTeleprompter = {
     ...base.teleprompter,
@@ -419,6 +427,27 @@ export function importProjectFromTextOrMarkdown(
       ...(parsedMode.success ? { mode: parsedMode.data } : {}),
       ...(parsedQuality.success ? { quality: parsedQuality.data } : {}),
       ...(parsedFps.success ? { fps: parsedFps.data } : {}),
+      ...(metadata.system_audio === "true" || metadata.system_audio === "false"
+        ? { captureSystemAudio: metadata.system_audio === "true" }
+        : {}),
+      ...(metadata.mirror_preview === "true" || metadata.mirror_preview === "false"
+        ? { mirrorPreview: metadata.mirror_preview === "true" }
+        : {}),
+      ...(metadata.mirror_record === "true" || metadata.mirror_record === "false"
+        ? { mirrorRecordedVideo: metadata.mirror_record === "true" }
+        : {}),
+      ...(metadata.pip_visible === "true" || metadata.pip_visible === "false"
+        ? { floatingCameraVisible: metadata.pip_visible === "true" }
+        : {}),
+      ...(parsedPipShape.success ? { floatingCameraShape: parsedPipShape.data } : {}),
+      ...(parsedPipCorner.success ? { floatingCameraCorner: parsedPipCorner.data } : {}),
+      ...(parsedPipSize.success ? { floatingCameraSize: parsedPipSize.data } : {}),
+      ...(Number.isFinite(pipScaleNum) && pipScaleNum >= 10 && pipScaleNum <= 48
+        ? { floatingCameraCustomScalePct: Math.round(pipScaleNum) }
+        : {}),
+      ...(Number.isFinite(pipMarginNum) && pipMarginNum >= 1 && pipMarginNum <= 12
+        ? { floatingCameraMarginPct: Math.round(pipMarginNum * 10) / 10 }
+        : {}),
       scrollSpeedPxPerSec: nextTeleprompter.scrollSpeedPxPerSec,
       fontSizePx: nextTeleprompter.fontSizePx
     }
@@ -448,6 +477,19 @@ export function exportProjectToMarkdown(project: Project): string {
     `compact: ${project.teleprompter.compactReadingMode}`,
     `show_titles: ${project.teleprompter.showBlockTitles}`,
     `show_notes: ${project.teleprompter.showBlockNotes}`,
+    ...(isScreenCaptureMode(project.recordingConfig.mode)
+      ? [
+          `system_audio: ${project.recordingConfig.captureSystemAudio}`,
+          `pip_visible: ${project.recordingConfig.floatingCameraVisible}`,
+          `pip_shape: ${project.recordingConfig.floatingCameraShape}`,
+          `pip_corner: ${project.recordingConfig.floatingCameraCorner}`,
+          `pip_size: ${project.recordingConfig.floatingCameraSize}`,
+          `pip_scale: ${project.recordingConfig.floatingCameraCustomScalePct}`,
+          `pip_margin: ${project.recordingConfig.floatingCameraMarginPct}`,
+          `mirror_preview: ${project.recordingConfig.mirrorPreview}`,
+          `mirror_record: ${project.recordingConfig.mirrorRecordedVideo}`
+        ]
+      : []),
     "---",
     "",
     `# ${project.name}`,

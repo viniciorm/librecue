@@ -68,6 +68,24 @@ export type QualityTier = z.infer<typeof QualityTierSchema>;
 export const FrameRatePresetSchema = z.union([z.literal(24), z.literal(30), z.literal(60)]);
 export type FrameRatePreset = z.infer<typeof FrameRatePresetSchema>;
 
+export const FloatingCameraShapeSchema = z.enum(["circle", "rounded_rect"]);
+export type FloatingCameraShape = z.infer<typeof FloatingCameraShapeSchema>;
+
+export const FloatingCameraSizePresetSchema = z.enum(["small", "medium", "large", "custom"]);
+export type FloatingCameraSizePreset = z.infer<typeof FloatingCameraSizePresetSchema>;
+
+export const FloatingCameraPreferencesSchema = z.object({
+  visible: z.boolean().default(true),
+  shape: FloatingCameraShapeSchema.default("circle"),
+  corner: PreviewPositionSchema.default("bottom-right"),
+  size: FloatingCameraSizePresetSchema.default("medium"),
+  customScalePct: z.number().int().min(10).max(48).default(22),
+  marginPct: z.number().min(1).max(12).default(3),
+  mirrorPreview: z.boolean().default(true),
+  mirrorRecordedVideo: z.boolean().default(false)
+});
+export type FloatingCameraPreferences = z.infer<typeof FloatingCameraPreferencesSchema>;
+
 export const ScriptBlockSchema = z.object({
   id: z.string().min(1).max(64),
   title: z.string().trim().min(1).max(160),
@@ -120,11 +138,18 @@ export const RecordingConfigSchema = z.object({
   quality: QualityTierSchema.default(1080),
   fps: FrameRatePresetSchema.default(30),
   mirrorPreview: z.boolean().default(true),
+  mirrorRecordedVideo: z.boolean().default(false),
   autoScrollOnRecord: z.boolean().default(true),
   countdownSeconds: z.number().int().min(0).max(10).default(3),
   scrollSpeedPxPerSec: z.number().min(4).max(160).default(28),
   fontSizePx: z.number().int().min(18).max(84).default(34),
   captureSystemAudio: z.boolean().default(false),
+  floatingCameraVisible: z.boolean().default(true),
+  floatingCameraShape: FloatingCameraShapeSchema.default("circle"),
+  floatingCameraCorner: PreviewPositionSchema.default("bottom-right"),
+  floatingCameraSize: FloatingCameraSizePresetSchema.default("medium"),
+  floatingCameraCustomScalePct: z.number().int().min(10).max(48).default(22),
+  floatingCameraMarginPct: z.number().min(1).max(12).default(3),
   preferredVideoDeviceId: z.string().max(256).optional(),
   preferredAudioDeviceId: z.string().max(256).optional()
 });
@@ -231,11 +256,18 @@ export const ProjectSchema = z.object({
     quality: 1080,
     fps: 30,
     mirrorPreview: true,
+    mirrorRecordedVideo: false,
     autoScrollOnRecord: true,
     countdownSeconds: 3,
     scrollSpeedPxPerSec: 28,
     fontSizePx: 34,
-    captureSystemAudio: false
+    captureSystemAudio: false,
+    floatingCameraVisible: true,
+    floatingCameraShape: "circle",
+    floatingCameraCorner: "bottom-right",
+    floatingCameraSize: "medium",
+    floatingCameraCustomScalePct: 22,
+    floatingCameraMarginPct: 3
   })
 });
 export type Project = z.infer<typeof ProjectSchema>;

@@ -2,6 +2,8 @@ import {
   type CaptureMode,
   type DeviceLayoutProfilesMap,
   DeviceLayoutProfilesMapSchema,
+  type FloatingCameraPreferences,
+  FloatingCameraPreferencesSchema,
   importProjectFromJson,
   type LayoutMode,
   LayoutModeSchema,
@@ -44,6 +46,7 @@ export interface AppPreferences {
   activeProjectId: string | null;
   preferredLayoutMode: LayoutMode;
   deviceProfiles: DeviceLayoutProfilesMap;
+  floatingCameraDefaults?: FloatingCameraPreferences;
 }
 
 const DB_NAME = "openprompter_local_v1";
@@ -234,11 +237,13 @@ export class LocalStorageEngine {
     const loc = SupportedLocaleSchema.safeParse(raw?.locale);
     const mode = LayoutModeSchema.safeParse(raw?.preferredLayoutMode);
     const profiles = DeviceLayoutProfilesMapSchema.safeParse(raw?.deviceProfiles);
+    const floatingCam = FloatingCameraPreferencesSchema.safeParse(raw?.floatingCameraDefaults);
     return {
       locale: loc.success ? loc.data : defaultLocale,
       activeProjectId: typeof raw?.activeProjectId === "string" ? raw.activeProjectId : null,
       preferredLayoutMode: mode.success ? mode.data : "auto",
-      deviceProfiles: profiles.success ? profiles.data : {}
+      deviceProfiles: profiles.success ? profiles.data : {},
+      ...(floatingCam.success ? { floatingCameraDefaults: floatingCam.data } : {})
     };
   }
 

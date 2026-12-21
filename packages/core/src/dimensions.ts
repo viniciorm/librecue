@@ -1,4 +1,11 @@
-import type { AspectRatioPreset, MediaStreamDiagnostics, QualityTier } from "./schemas.js";
+import type { PreviewPosition } from "./layout-profiles.js";
+import type {
+  AspectRatioPreset,
+  FloatingCameraShape,
+  FloatingCameraSizePreset,
+  MediaStreamDiagnostics,
+  QualityTier
+} from "./schemas.js";
 
 export interface Dimensions {
   width: number;
@@ -18,6 +25,26 @@ export interface ContainFitRegion {
   drawWidth: number;
   drawHeight: number;
 }
+
+export interface FloatingCameraOverlayRect {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  borderRadius: number;
+  marginPx: number;
+}
+
+export const DEFAULT_FLOATING_CAMERA_CONFIG = {
+  visible: true,
+  shape: "circle" as FloatingCameraShape,
+  corner: "bottom-right" as PreviewPosition,
+  size: "medium" as FloatingCameraSizePreset,
+  customScalePct: 22,
+  marginPct: 3,
+  mirrorPreview: true,
+  mirrorRecordedVideo: false
+} as const;
 
 export interface DimensionCalculationInput {
   aspect: AspectRatioPreset;
@@ -110,6 +137,89 @@ export function calculateContainFit(
   const dy = Math.round((targetHeight - drawHeight) / 2);
 
   return { dx, dy, drawWidth, drawHeight };
+}
+
+/**
+ * Calcula la geometría exacta (posición, tamaño, radio de esquina y margen en píxeles)
+ * de la cámara flotante sobre el lienzo de composición final (`D2`).
+ * Valor predeterminado: burbuja circular mediana (`22 %`) en la esquina inferior derecha (`3 %` de margen).
+ */
+export function calculateFloatingCameraRect(params: {
+  canvasWidth: number;
+  canvasHeight: number;
+  shape?: FloatingCameraShape;
+  corner?: PreviewPosition;
+  size?: FloatingCameraSizePreset;
+  customScalePct?: number;
+  marginPct?: number;
+}): FloatingCameraOverlayRect {
+  const {
+    canvasWidth,
+    canvasHeight,
+    shape = DEFAULT_FLOATING_CAMERA_CONFIG.shape,
+    corner = DEFAULT_FLOATING_CAMERA_CONFIG.corner,
+    size = DEFAULT_FLOATING_CAMERA_CONFIG.size
+  } = params;
+  if (canvasWidth <= 0 || canvasHeight <= 0) {
+    throw new RangeError("Canvas dimensions must be positive numbers.");
+  }
+
+  const minSide = Math.min(canvasWidth, canvasHeight);
+  const clampedMarginPct = Math.max(
+    1,
+    Math.min(12, params.marginPct ?? DEFAULT_FLOATING_CAMERA_CONFIG.marginPct)
+  );
+  const marginPx = Math.max(8, Math.round(minSide * (clampedMarginPct / 100)));
+
+  let scaleFraction = 0.22;
+  if (size === "small") {
+    scaleFraction = 0.15;
+  } else if (size === "medium") {
+    scaleFraction = 0.22;
+  } else if (size === "large") {
+    scaleFraction = 0.32;
+  } else {
+    const customPct = Math.max(
+      10,
+      Math.min(
+        48,
+        Math.round(params.customScalePct ?? DEFAULT_FLOATING_CAMERA_CONFIG.customScalePct)
+      )
+    );
+    scaleFraction = customPct / 100;
+  }
+
+  const availW = Math.max(48, canvasWidth - marginPx * 2);
+  const availH = Math.max(48, canvasHeight - marginPx * 2);
+
+  let width: number;
+  let height: number;
+  let borderRadius: number;
+
+  if (shape === "circle") {
+    const diameter = Math.min(availW, availH, Math.max(64, Math.round(minSide * scaleFraction)));
+    width = diameter;
+    height = diameter;
+    borderRadius = diameter / 2;
+  } else {
+    let rectH = Math.min(availH, Math.max(64, Math.round(minSide * scaleFraction)));
+    let rectW = Math.round(rectH * (4 / 3));
+    if (rectW > availW) {
+      rectW = availW;
+      rectH = Math.max(48, Math.round(rectW * (3 / 4)));
+    }
+    width = rectW;
+    height = rectH;
+    borderRadius = Math.round(Math.min(width, height) * 0.16);
+  }
+
+  const isLeft = corner === "top-left" || corner === "bottom-left";
+  const isTop = corner === "top-left" || corner === "top-right";
+
+  const x = isLeft ? marginPx : Math.max(0, canvasWidth - marginPx - width);
+  const y = isTop ? marginPx : Math.max(0, canvasHeight - marginPx - height);
+
+  return { x, y, width, height, borderRadius, marginPx };
 }
 
 export interface SensorReading {

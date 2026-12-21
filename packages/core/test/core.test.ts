@@ -6,8 +6,10 @@ import {
   buildRecordingFilename,
   calculateCenterCrop,
   calculateContainFit,
+  calculateFloatingCameraRect,
   calculateTargetDimensions,
   createEmptyProject,
+  DEFAULT_FLOATING_CAMERA_CONFIG,
   duplicateScriptBlock,
   EXCHANGE_FORMAT_ID,
   estimateProjectDuration,
@@ -441,5 +443,106 @@ Hola a todas y todos desde el teléfono móvil.`;
     });
     expect(fn).toContain("-screen_cam-16x9-");
     expect(fn.endsWith(".webm")).toBe(true);
+  });
+
+  it("Phase 3 D2: computes configurable floating camera geometry across shapes, 4 corners, 3 presets + custom scale, margins, and roundtrips Markdown frontmatter", () => {
+    expect(DEFAULT_FLOATING_CAMERA_CONFIG).toEqual({
+      visible: true,
+      shape: "circle",
+      corner: "bottom-right",
+      size: "medium",
+      customScalePct: 22,
+      marginPct: 3,
+      mirrorPreview: true,
+      mirrorRecordedVideo: false
+    });
+
+    // Default medium (22%) circular bubble at bottom-right on 1920x1080 with 3% margin (32 px)
+    const defRect = calculateFloatingCameraRect({ canvasWidth: 1920, canvasHeight: 1080 });
+    expect(defRect.width).toBe(238);
+    expect(defRect.height).toBe(238);
+    expect(defRect.marginPx).toBe(32);
+    expect(defRect.x).toBe(1920 - 32 - 238);
+    expect(defRect.y).toBe(1080 - 32 - 238);
+    expect(defRect.borderRadius).toBe(119);
+
+    // Rounded rectangle (4:3) across top-left, top-right, bottom-left and custom scale + margin
+    const topLeftRect = calculateFloatingCameraRect({
+      canvasWidth: 1920,
+      canvasHeight: 1080,
+      shape: "rounded_rect",
+      corner: "top-left",
+      size: "large",
+      marginPct: 5
+    });
+    expect(topLeftRect.width).toBeGreaterThan(topLeftRect.height);
+    expect(topLeftRect.x).toBe(topLeftRect.marginPx);
+    expect(topLeftRect.y).toBe(topLeftRect.marginPx);
+
+    const topRightCustom = calculateFloatingCameraRect({
+      canvasWidth: 1280,
+      canvasHeight: 720,
+      shape: "circle",
+      corner: "top-right",
+      size: "custom",
+      customScalePct: 35,
+      marginPct: 4
+    });
+    expect(topRightCustom.width).toBe(Math.round(720 * 0.35));
+    expect(topRightCustom.x).toBe(1280 - topRightCustom.marginPx - topRightCustom.width);
+    expect(topRightCustom.y).toBe(topRightCustom.marginPx);
+
+    const bottomLeftSmall = calculateFloatingCameraRect({
+      canvasWidth: 1280,
+      canvasHeight: 720,
+      shape: "rounded_rect",
+      corner: "bottom-left",
+      size: "small",
+      marginPct: 2
+    });
+    expect(bottomLeftSmall.x).toBe(bottomLeftSmall.marginPx);
+    expect(bottomLeftSmall.y).toBe(720 - bottomLeftSmall.marginPx - bottomLeftSmall.height);
+
+    // Markdown frontmatter round-trip for D1 + D2 fields
+    const md = `---
+title: "Demo Pantalla D2"
+locale: es
+mode: screen_cam
+aspect: 16:9
+quality: 1080
+fps: 30
+system_audio: true
+pip_visible: false
+pip_shape: rounded_rect
+pip_corner: top-left
+pip_size: custom
+pip_scale: 30
+pip_margin: 4.5
+mirror_preview: true
+mirror_record: true
+---
+
+## 1. Demo
+Mostrando pantalla con cámara flotante configurable.`;
+
+    const imported = importProjectFromTextOrMarkdown(md);
+    expect(imported.recordingConfig.mode).toBe("screen_cam");
+    expect(imported.recordingConfig.captureSystemAudio).toBe(true);
+    expect(imported.recordingConfig.floatingCameraVisible).toBe(false);
+    expect(imported.recordingConfig.floatingCameraShape).toBe("rounded_rect");
+    expect(imported.recordingConfig.floatingCameraCorner).toBe("top-left");
+    expect(imported.recordingConfig.floatingCameraSize).toBe("custom");
+    expect(imported.recordingConfig.floatingCameraCustomScalePct).toBe(30);
+    expect(imported.recordingConfig.floatingCameraMarginPct).toBe(4.5);
+    expect(imported.recordingConfig.mirrorPreview).toBe(true);
+    expect(imported.recordingConfig.mirrorRecordedVideo).toBe(true);
+
+    const exportedMd = exportProjectToMarkdown(imported);
+    expect(exportedMd).toContain("pip_shape: rounded_rect");
+    expect(exportedMd).toContain("pip_corner: top-left");
+    expect(exportedMd).toContain("pip_size: custom");
+    expect(exportedMd).toContain("pip_scale: 30");
+    expect(exportedMd).toContain("pip_margin: 4.5");
+    expect(exportedMd).toContain("mirror_record: true");
   });
 });

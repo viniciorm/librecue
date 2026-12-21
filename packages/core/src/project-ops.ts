@@ -93,11 +93,18 @@ export function createEmptyProject(params?: {
       quality: 1080,
       fps: 30,
       mirrorPreview: true,
+      mirrorRecordedVideo: false,
       autoScrollOnRecord: true,
       countdownSeconds: 3,
       scrollSpeedPxPerSec: 28,
       fontSizePx: 34,
-      captureSystemAudio: false
+      captureSystemAudio: false,
+      floatingCameraVisible: true,
+      floatingCameraShape: "circle",
+      floatingCameraCorner: "bottom-right",
+      floatingCameraSize: "medium",
+      floatingCameraCustomScalePct: 22,
+      floatingCameraMarginPct: 3
     }
   };
 }

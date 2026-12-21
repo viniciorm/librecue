@@ -6,11 +6,15 @@ import {
   type ConcreteLayoutMode,
   calculateTargetDimensions,
   createEmptyProject,
+  DEFAULT_FLOATING_CAMERA_CONFIG,
   type DeviceLayoutProfilesMap,
   duplicateScriptBlock,
   estimateProjectDuration,
   exportProjectToJson,
   exportProjectToMarkdown,
+  type FloatingCameraPreferences,
+  type FloatingCameraShape,
+  type FloatingCameraSizePreset,
   type FrameRatePreset,
   generateId,
   getDefaultProfileForMode,
@@ -90,9 +94,14 @@ export class OpenPrompterApp {
 
   private preferredLayoutMode: LayoutMode = "auto";
   private deviceProfiles: DeviceLayoutProfilesMap = {};
+  private floatingCameraDefaults: FloatingCameraPreferences = {
+    ...DEFAULT_FLOATING_CAMERA_CONFIG
+  };
   private lastResolvedConcreteMode: ConcreteLayoutMode = "notebook";
   private lastIsLandscapeViewport = true;
   private lastWasWideDesktopCorridor = true;
+  private liveFloatingCamQuickBtnEl: HTMLButtonElement | null = null;
+  private liveFloatingCamVisibleInputEl: HTMLInputElement | null = null;
 
   // Control de concurrencia optimista y retención de cambios MCP durante grabación o conflicto
   private readonly lastSyncedRevisionByProject = new Map<string, string>();
@@ -399,6 +408,9 @@ export class OpenPrompterApp {
     this.locale = prefs.locale;
     this.preferredLayoutMode = prefs.preferredLayoutMode;
     this.deviceProfiles = { ...prefs.deviceProfiles };
+    if (prefs.floatingCameraDefaults) {
+      this.floatingCameraDefaults = { ...prefs.floatingCameraDefaults };
+    }
     document.documentElement.lang = this.locale;
 
     let loadedProjects = await this.storage.loadProjects();
@@ -419,10 +431,12 @@ export class OpenPrompterApp {
         getTemplatesForLocale(this.locale)[0];
       const baseSeed = tpl ? tpl.build() : createEmptyProject({ locale: this.locale });
       const initialConcrete = this.resolveConcreteLayoutMode(this.preferredLayoutMode);
-      const initialProject = this.applyProfileToProject(
-        baseSeed,
-        this.preferredLayoutMode,
-        this.getEffectiveProfileForMode(initialConcrete)
+      const initialProject = this.applyFloatingCameraDefaultsToProject(
+        this.applyProfileToProject(
+          baseSeed,
+          this.preferredLayoutMode,
+          this.getEffectiveProfileForMode(initialConcrete)
+        )
       );
       await this.storage.saveProject(initialProject);
       loadedProjects = [initialProject];
@@ -686,6 +700,10 @@ export class OpenPrompterApp {
     this.pendingRemoteDecisions.delete(incoming.id);
     this.persistSyncTrackingState();
 
+    const prevActive =
+      this.activeProjectId === incoming.id
+        ? this.projects.find((p) => p.id === incoming.id)
+        : undefined;
     const exists = this.projects.some((p) => p.id === incoming.id);
     this.projects = exists
       ? this.projects.map((p) => (p.id === incoming.id ? incoming : p))
@@ -698,6 +716,22 @@ export class OpenPrompterApp {
       this.lastResolvedConcreteMode = this.resolveConcreteLayoutMode(
         incoming.teleprompter.layoutMode
       );
+      if (this.recorder.isDevicesReady() && !this.recorder.isRecording()) {
+        const prevCfg = prevActive?.recordingConfig;
+        const nextCfg = incoming.recordingConfig;
+        const streamChanged =
+          prevCfg &&
+          (prevCfg.mode !== nextCfg.mode ||
+            prevCfg.aspect !== nextCfg.aspect ||
+            prevCfg.quality !== nextCfg.quality ||
+            prevCfg.fps !== nextCfg.fps ||
+            prevCfg.captureSystemAudio !== nextCfg.captureSystemAudio);
+        if (streamChanged) {
+          this.recorder.releaseDevices();
+        } else {
+          this.recorder.updateLiveConfig(nextCfg);
+        }
+      }
     }
     this.reportLiveSessionTelemetry();
     this.rerenderPreservingReadingState();
@@ -860,8 +894,380 @@ export class OpenPrompterApp {
       locale: this.locale,
       activeProjectId: this.activeProjectId,
       preferredLayoutMode: this.preferredLayoutMode,
-      deviceProfiles: this.deviceProfiles
+      deviceProfiles: this.deviceProfiles,
+      floatingCameraDefaults: this.floatingCameraDefaults
     });
+  }
+
+  private applyFloatingCameraDefaultsToProject(project: Project): Project {
+    const d = this.floatingCameraDefaults;
+    return updateRecordingConfig(project, {
+      floatingCameraVisible: d.visible,
+      floatingCameraShape: d.shape,
+      floatingCameraCorner: d.corner,
+      floatingCameraSize: d.size,
+      floatingCameraCustomScalePct: d.customScalePct,
+      floatingCameraMarginPct: d.marginPct,
+      mirrorPreview: d.mirrorPreview,
+      mirrorRecordedVideo: d.mirrorRecordedVideo
+    });
+  }
+
+  private syncFloatingCameraDefaultsFromConfig(cfg: Project["recordingConfig"]): void {
+    this.floatingCameraDefaults = {
+      visible: cfg.floatingCameraVisible,
+      shape: cfg.floatingCameraShape,
+      corner: cfg.floatingCameraCorner,
+      size: cfg.floatingCameraSize,
+      customScalePct: cfg.floatingCameraCustomScalePct,
+      marginPct: cfg.floatingCameraMarginPct,
+      mirrorPreview: cfg.mirrorPreview,
+      mirrorRecordedVideo: cfg.mirrorRecordedVideo
+    };
+    this.schedulePreferencesSave();
+  }
+
+  private applyLiveRecordingOverlayPatch(patch: Partial<Project["recordingConfig"]>): void {
+    this.updateActiveProject((p) => updateRecordingConfig(p, patch), false);
+    const updatedCfg = this.getActiveProject().recordingConfig;
+    this.syncFloatingCameraDefaultsFromConfig(updatedCfg);
+    this.recorder.updateLiveConfig(updatedCfg);
+    if (patch.floatingCameraVisible !== undefined) {
+      if (this.liveFloatingCamQuickBtnEl) {
+        this.liveFloatingCamQuickBtnEl.textContent = updatedCfg.floatingCameraVisible
+          ? t(this.locale, "floatingCamHideQuickBtn")
+          : t(this.locale, "floatingCamShowQuickBtn");
+      }
+      if (this.liveFloatingCamVisibleInputEl) {
+        this.liveFloatingCamVisibleInputEl.checked = updatedCfg.floatingCameraVisible;
+      }
+    }
+  }
+
+  private renderCameraMirrorChecks(cfg: Project["recordingConfig"]): HTMLElement {
+    return h(
+      "div",
+      { className: "blocks-stack", attrs: { style: "gap: 6px; margin: 0;" } },
+      h(
+        "label",
+        { className: "check-field" },
+        h("input", {
+          attrs: { type: "checkbox", checked: cfg.mirrorPreview },
+          dataset: { testid: "camera-mirror-preview-toggle" },
+          on: {
+            change: (ev) => {
+              const mirrorPreview = (ev.target as HTMLInputElement).checked;
+              this.applyLiveRecordingOverlayPatch({ mirrorPreview });
+            }
+          }
+        }),
+        t(this.locale, "cameraMirrorLabel")
+      ),
+      h(
+        "label",
+        { className: "check-field" },
+        h("input", {
+          attrs: { type: "checkbox", checked: cfg.mirrorRecordedVideo },
+          dataset: { testid: "camera-mirror-record-toggle" },
+          on: {
+            change: (ev) => {
+              const mirrorRecordedVideo = (ev.target as HTMLInputElement).checked;
+              this.applyLiveRecordingOverlayPatch({ mirrorRecordedVideo });
+            }
+          }
+        }),
+        t(this.locale, "cameraMirrorRecordLabel")
+      )
+    );
+  }
+
+  private renderFloatingCameraControls(proj: Project, isLiveHud: boolean): HTMLElement {
+    const cfg = proj.recordingConfig;
+    const isScreenCam = cfg.mode === "screen_cam";
+
+    if (!isScreenCam) {
+      return h(
+        "div",
+        {
+          className: "blocks-stack",
+          attrs: {
+            style: isLiveHud
+              ? "margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--border);"
+              : "margin: 0;"
+          },
+          dataset: { testid: "camera-mirror-controls" }
+        },
+        this.renderCameraMirrorChecks(cfg)
+      );
+    }
+
+    const scaleValueBadge = h("strong", {
+      text: `${Math.round(cfg.floatingCameraCustomScalePct)}%`,
+      dataset: { testid: "floating-cam-custom-scale-value" }
+    });
+    const customScaleField = h(
+      "label",
+      {
+        className: "field",
+        attrs: { hidden: cfg.floatingCameraSize !== "custom" },
+        dataset: { testid: "floating-cam-custom-scale-field" }
+      },
+      h(
+        "span",
+        { className: "toolbar-row", attrs: { style: "justify-content: space-between;" } },
+        h("span", { text: t(this.locale, "floatingCamCustomScaleLabel") }),
+        scaleValueBadge
+      ),
+      h("input", {
+        attrs: {
+          type: "range",
+          min: 10,
+          max: 48,
+          step: 1,
+          value: cfg.floatingCameraCustomScalePct
+        },
+        dataset: { testid: "floating-cam-custom-scale-input" },
+        on: {
+          input: (ev) => {
+            const pct = Math.max(
+              10,
+              Math.min(48, Number((ev.target as HTMLInputElement).value) || 22)
+            );
+            scaleValueBadge.textContent = `${Math.round(pct)}%`;
+            this.applyLiveRecordingOverlayPatch({
+              floatingCameraSize: "custom",
+              floatingCameraCustomScalePct: pct
+            });
+          }
+        }
+      })
+    );
+
+    const marginValueBadge = h("strong", {
+      text: `${cfg.floatingCameraMarginPct}%`,
+      dataset: { testid: "floating-cam-margin-value" }
+    });
+
+    const visibleCheckbox = h("input", {
+      attrs: { type: "checkbox", checked: cfg.floatingCameraVisible },
+      dataset: { testid: "floating-cam-visible-toggle" },
+      on: {
+        change: (ev) => {
+          const floatingCameraVisible = (ev.target as HTMLInputElement).checked;
+          this.applyLiveRecordingOverlayPatch({ floatingCameraVisible });
+        }
+      }
+    });
+    if (isLiveHud) {
+      this.liveFloatingCamVisibleInputEl = visibleCheckbox;
+    }
+
+    return h(
+      "div",
+      {
+        className: "blocks-stack",
+        attrs: {
+          style: isLiveHud
+            ? "margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--border); gap: 8px;"
+            : "padding: 12px; border: 1px solid var(--border); border-radius: 10px; gap: 10px;"
+        },
+        dataset: { testid: "floating-camera-controls" }
+      },
+      h(
+        "div",
+        { className: "toolbar-row", attrs: { style: "justify-content: space-between;" } },
+        h("strong", { text: t(this.locale, "floatingCamSectionHeading") }),
+        h("button", {
+          className: "btn sm ghost",
+          attrs: { type: "button" },
+          dataset: { testid: "floating-cam-reset-btn" },
+          text: t(this.locale, "floatingCamResetBtn"),
+          on: {
+            click: () => {
+              const d = DEFAULT_FLOATING_CAMERA_CONFIG;
+              const resetMutator = () => {
+                this.applyLiveRecordingOverlayPatch({
+                  floatingCameraVisible: d.visible,
+                  floatingCameraShape: d.shape,
+                  floatingCameraCorner: d.corner,
+                  floatingCameraSize: d.size,
+                  floatingCameraCustomScalePct: d.customScalePct,
+                  floatingCameraMarginPct: d.marginPct,
+                  mirrorPreview: d.mirrorPreview,
+                  mirrorRecordedVideo: d.mirrorRecordedVideo
+                });
+              };
+              if (isLiveHud) {
+                this.rerenderPreservingReadingState(resetMutator);
+              } else {
+                resetMutator();
+                this.render();
+              }
+            }
+          }
+        })
+      ),
+      h(
+        "label",
+        { className: "check-field" },
+        visibleCheckbox,
+        t(this.locale, "floatingCamVisibleLabel")
+      ),
+      h(
+        "div",
+        { className: "form-grid-2" },
+        h(
+          "label",
+          { className: "field" },
+          t(this.locale, "floatingCamShapeLabel"),
+          h(
+            "select",
+            {
+              dataset: { testid: "floating-cam-shape-select" },
+              on: {
+                change: (ev) => {
+                  const shape = (ev.target as HTMLSelectElement).value as FloatingCameraShape;
+                  this.applyLiveRecordingOverlayPatch({ floatingCameraShape: shape });
+                }
+              }
+            },
+            h("option", {
+              text: t(this.locale, "floatingCamShapeCircle"),
+              attrs: { value: "circle", selected: cfg.floatingCameraShape === "circle" }
+            }),
+            h("option", {
+              text: t(this.locale, "floatingCamShapeRect"),
+              attrs: { value: "rounded_rect", selected: cfg.floatingCameraShape === "rounded_rect" }
+            })
+          )
+        ),
+        h(
+          "label",
+          { className: "field" },
+          t(this.locale, "floatingCamCornerLabel"),
+          h(
+            "select",
+            {
+              dataset: { testid: "floating-cam-corner-select" },
+              on: {
+                change: (ev) => {
+                  const corner = (ev.target as HTMLSelectElement).value as PreviewPosition;
+                  this.applyLiveRecordingOverlayPatch({ floatingCameraCorner: corner });
+                }
+              }
+            },
+            h("option", {
+              text: t(this.locale, "posBottomRight"),
+              attrs: {
+                value: "bottom-right",
+                selected: cfg.floatingCameraCorner === "bottom-right"
+              }
+            }),
+            h("option", {
+              text: t(this.locale, "posBottomLeft"),
+              attrs: { value: "bottom-left", selected: cfg.floatingCameraCorner === "bottom-left" }
+            }),
+            h("option", {
+              text: t(this.locale, "posTopRight"),
+              attrs: { value: "top-right", selected: cfg.floatingCameraCorner === "top-right" }
+            }),
+            h("option", {
+              text: t(this.locale, "posTopLeft"),
+              attrs: { value: "top-left", selected: cfg.floatingCameraCorner === "top-left" }
+            })
+          )
+        )
+      ),
+      h(
+        "div",
+        { className: "form-grid-2" },
+        h(
+          "label",
+          { className: "field" },
+          t(this.locale, "floatingCamSizeLabel"),
+          h(
+            "select",
+            {
+              dataset: { testid: "floating-cam-size-select" },
+              on: {
+                change: (ev) => {
+                  const size = (ev.target as HTMLSelectElement).value as FloatingCameraSizePreset;
+                  customScaleField.hidden = size !== "custom";
+                  this.applyLiveRecordingOverlayPatch({ floatingCameraSize: size });
+                }
+              }
+            },
+            h("option", {
+              text: t(this.locale, "floatingCamSizeSmall"),
+              attrs: { value: "small", selected: cfg.floatingCameraSize === "small" }
+            }),
+            h("option", {
+              text: t(this.locale, "floatingCamSizeMedium"),
+              attrs: { value: "medium", selected: cfg.floatingCameraSize === "medium" }
+            }),
+            h("option", {
+              text: t(this.locale, "floatingCamSizeLarge"),
+              attrs: { value: "large", selected: cfg.floatingCameraSize === "large" }
+            }),
+            h("option", {
+              text: t(this.locale, "floatingCamSizeCustom"),
+              attrs: { value: "custom", selected: cfg.floatingCameraSize === "custom" }
+            })
+          )
+        ),
+        h(
+          "label",
+          { className: "field" },
+          h(
+            "span",
+            { className: "toolbar-row", attrs: { style: "justify-content: space-between;" } },
+            h("span", { text: t(this.locale, "floatingCamMarginLabel") }),
+            marginValueBadge
+          ),
+          h("input", {
+            attrs: {
+              type: "range",
+              min: 1,
+              max: 12,
+              step: 0.5,
+              value: cfg.floatingCameraMarginPct
+            },
+            dataset: { testid: "floating-cam-margin-input" },
+            on: {
+              input: (ev) => {
+                const marginPct = Math.max(
+                  1,
+                  Math.min(12, Number((ev.target as HTMLInputElement).value) || 3)
+                );
+                marginValueBadge.textContent = `${marginPct}%`;
+                this.applyLiveRecordingOverlayPatch({ floatingCameraMarginPct: marginPct });
+              }
+            }
+          })
+        )
+      ),
+      customScaleField,
+      this.renderCameraMirrorChecks(cfg)
+    );
+  }
+
+  private buildQuickFloatingCamToggleButton(cfg: Project["recordingConfig"]): HTMLButtonElement {
+    const btn = h("button", {
+      className: "btn sm ghost",
+      attrs: { type: "button" },
+      dataset: { testid: "hud-quick-toggle-floating-cam-btn" },
+      text: cfg.floatingCameraVisible
+        ? t(this.locale, "floatingCamHideQuickBtn")
+        : t(this.locale, "floatingCamShowQuickBtn"),
+      on: {
+        click: () => {
+          const current = this.getActiveProject().recordingConfig.floatingCameraVisible;
+          this.applyLiveRecordingOverlayPatch({ floatingCameraVisible: !current });
+        }
+      }
+    });
+    this.liveFloatingCamQuickBtnEl = btn;
+    return btn;
   }
 
   private isLandscapeViewport(): boolean {
@@ -1517,10 +1923,7 @@ export class OpenPrompterApp {
     const proj = this.getActiveProject();
     try {
       await this.recorder.activateDevices(proj.recordingConfig, ev.isTrusted);
-      this.sharedPreviewCanvas.classList.toggle(
-        "mirror",
-        !isScreenCaptureMode(proj.recordingConfig.mode) && proj.recordingConfig.mirrorPreview
-      );
+      this.sharedPreviewCanvas.classList.remove("mirror");
       this.render();
     } catch (err) {
       const recErr =
@@ -2050,10 +2453,12 @@ export class OpenPrompterApp {
                 click: async () => {
                   const baseBlank = createEmptyProject({ locale: this.locale });
                   const concrete = this.resolveConcreteLayoutMode(this.preferredLayoutMode);
-                  const blank = this.applyProfileToProject(
-                    baseBlank,
-                    this.preferredLayoutMode,
-                    this.getEffectiveProfileForMode(concrete)
+                  const blank = this.applyFloatingCameraDefaultsToProject(
+                    this.applyProfileToProject(
+                      baseBlank,
+                      this.preferredLayoutMode,
+                      this.getEffectiveProfileForMode(concrete)
+                    )
                   );
                   await this.storage.saveProject(blank);
                   this.projects = [blank, ...this.projects];
@@ -2221,10 +2626,12 @@ export class OpenPrompterApp {
                   click: async () => {
                     const baseCreated = tpl.build();
                     const concrete = this.resolveConcreteLayoutMode(this.preferredLayoutMode);
-                    const created = this.applyProfileToProject(
-                      baseCreated,
-                      this.preferredLayoutMode,
-                      this.getEffectiveProfileForMode(concrete)
+                    const created = this.applyFloatingCameraDefaultsToProject(
+                      this.applyProfileToProject(
+                        baseCreated,
+                        this.preferredLayoutMode,
+                        this.getEffectiveProfileForMode(concrete)
+                      )
                     );
                     await this.storage.saveProject(created);
                     this.projects = [created, ...this.projects];
@@ -3219,11 +3626,14 @@ export class OpenPrompterApp {
     const isLandscape = this.isLandscapeViewport();
 
     if (isRecordingContext) {
-      this.sharedPreviewCanvas.classList.toggle(
-        "mirror",
-        !isScreenCaptureMode(cfg.mode) && cfg.mirrorPreview
-      );
+      this.sharedPreviewCanvas.classList.remove("mirror");
     }
+    this.liveFloatingCamQuickBtnEl = null;
+    this.liveFloatingCamVisibleInputEl = null;
+    const floatingCamQuickBtn =
+      isRecordingContext && !inCountdown && cfg.mode === "screen_cam"
+        ? this.buildQuickFloatingCamToggleButton(cfg)
+        : null;
 
     const clockSpan = h("span", {
       text: this.formatRecordingClock(),
@@ -3298,7 +3708,10 @@ export class OpenPrompterApp {
         attrs: { hidden: isCollapsedInitially },
         dataset: { testid: "recording-controls-drawer" }
       },
-      this.renderTeleprompterToolbar(proj, false)
+      this.renderTeleprompterToolbar(proj, false),
+      isRecordingContext &&
+        modeUsesCamera(cfg.mode) &&
+        this.renderFloatingCameraControls(proj, true)
     );
 
     const dockToggleBtn = h("button", {
@@ -3466,6 +3879,7 @@ export class OpenPrompterApp {
                   on: { click: () => this.prompter.reset() }
                 }),
               previewToggleBtn,
+              floatingCamQuickBtn,
               !inCountdown && dockToggleBtn,
               stopOrBackBtn
             )
@@ -3524,6 +3938,7 @@ export class OpenPrompterApp {
               on: { click: () => this.prompter.reset() }
             }),
           previewToggleBtn,
+          floatingCamQuickBtn,
           !inCountdown && dockToggleBtn,
           isRecordingContext && stopOrBackBtn
         )
@@ -3622,6 +4037,7 @@ export class OpenPrompterApp {
             on: { click: () => void this.toggleFullscreen() }
           })
         ),
+        floatingCamQuickBtn,
         concrete === "hardware" &&
           h("button", {
             className: "btn sm ghost",
@@ -3699,10 +4115,7 @@ export class OpenPrompterApp {
       customRatioHeight: cfg.customRatioHeight
     });
 
-    this.sharedPreviewCanvas.classList.toggle(
-      "mirror",
-      !isScreenCaptureMode(cfg.mode) && cfg.mirrorPreview
-    );
+    this.sharedPreviewCanvas.classList.remove("mirror");
 
     const micFill = h("div", {
       className: "mic-meter-fill",
@@ -4091,25 +4504,7 @@ export class OpenPrompterApp {
                   }),
                   t(this.locale, "captureSystemAudioLabel")
                 ),
-              !isScreenCaptureMode(cfg.mode) &&
-                h(
-                  "label",
-                  { className: "check-field" },
-                  h("input", {
-                    attrs: { type: "checkbox", checked: cfg.mirrorPreview },
-                    on: {
-                      change: (ev) => {
-                        const mirrorPreview = (ev.target as HTMLInputElement).checked;
-                        this.sharedPreviewCanvas.classList.toggle("mirror", mirrorPreview);
-                        this.updateActiveProject(
-                          (p) => updateRecordingConfig(p, { mirrorPreview }),
-                          false
-                        );
-                      }
-                    }
-                  }),
-                  t(this.locale, "cameraMirrorLabel")
-                )
+              modeUsesCamera(cfg.mode) && this.renderFloatingCameraControls(proj, false)
             ),
           h(
             "label",
@@ -4168,11 +4563,16 @@ export class OpenPrompterApp {
             })
           )
         ),
-        // Panel derecho: Vista previa + Medidor de micrófono + Diagnóstico honesto
+        // Panel derecho: Vista previa de composición + Medidor de micrófono + Diagnóstico honesto
         h(
           "section",
           { className: "card blocks-stack", attrs: { style: "margin: 0;" } },
-          h("h2", { className: "section-title", text: t(this.locale, "diagHeading") }),
+          h("h2", {
+            className: "section-title",
+            text: isScreenCaptureMode(cfg.mode)
+              ? t(this.locale, "finalCompositionHeading")
+              : t(this.locale, "diagHeading")
+          }),
           cfg.mode !== "audio" &&
             h(
               "div",
@@ -4183,6 +4583,27 @@ export class OpenPrompterApp {
                     className: "muted",
                     text: t(this.locale, "diagPendingActivation")
                   })
+            ),
+          modeUsesCamera(cfg.mode) &&
+            this.recorder.isDevicesReady() &&
+            h(
+              "label",
+              { className: "check-field" },
+              h("input", {
+                attrs: {
+                  type: "checkbox",
+                  checked: this.recorder.isPreviewExactRecordedOutput()
+                },
+                dataset: { testid: "preview-exact-recorded-toggle" },
+                on: {
+                  change: (ev) => {
+                    this.recorder.setPreviewExactRecordedOutput(
+                      (ev.target as HTMLInputElement).checked
+                    );
+                  }
+                }
+              }),
+              t(this.locale, "previewExactRecordedToggle")
             ),
           (modeUsesMicrophone(cfg.mode) ||
             (isScreenCaptureMode(cfg.mode) && cfg.captureSystemAudio)) &&
@@ -4354,10 +4775,13 @@ export class OpenPrompterApp {
     });
     this.micMeterFillEl = micFill;
 
-    this.sharedPreviewCanvas.classList.toggle(
-      "mirror",
-      !isScreenCaptureMode(cfg.mode) && cfg.mirrorPreview
-    );
+    this.sharedPreviewCanvas.classList.remove("mirror");
+    this.liveFloatingCamQuickBtnEl = null;
+    this.liveFloatingCamVisibleInputEl = null;
+    const floatingCamQuickBtn =
+      !inCountdown && cfg.mode === "screen_cam"
+        ? this.buildQuickFloatingCamToggleButton(cfg)
+        : null;
 
     const stage = this.renderTeleprompterStage(proj, "standard", true);
     if (inCountdown) {
@@ -4414,7 +4838,8 @@ export class OpenPrompterApp {
         attrs: { hidden: isCollapsedInitially },
         dataset: { testid: "recording-controls-drawer" }
       },
-      this.renderTeleprompterToolbar(proj, false)
+      this.renderTeleprompterToolbar(proj, false),
+      modeUsesCamera(cfg.mode) && this.renderFloatingCameraControls(proj, true)
     );
 
     const dockToggleBtn = h("button", {
@@ -4482,6 +4907,7 @@ export class OpenPrompterApp {
           "div",
           { className: "toolbar-row" },
           this.buildLayoutModeSelectNode(proj.teleprompter.layoutMode, "live-layout-select"),
+          floatingCamQuickBtn,
           h("button", {
             className: "btn sm ghost",
             attrs: { type: "button" },

@@ -13,6 +13,8 @@ import {
   estimateReadingDuration,
   exportProjectToJson,
   exportProjectToMarkdown,
+  FloatingCameraShapeSchema,
+  FloatingCameraSizePresetSchema,
   FrameRatePresetSchema,
   generateId,
   getDefaultProfileForMode,
@@ -1215,7 +1217,40 @@ export function createOpenPrompterMcpServer(backend: OpenPrompterBackend): McpSe
           "Requested base resolution (480, 720, 1080, 1440, 2160)."
         ),
         fps: FrameRatePresetSchema.optional().describe("Requested frame rate (24, 30, or 60)."),
-        mirrorPreview: z.boolean().optional(),
+        mirrorPreview: z
+          .boolean()
+          .optional()
+          .describe("Mirror camera visually in local preview without flipping shared screen."),
+        mirrorRecordedVideo: z
+          .boolean()
+          .optional()
+          .describe("Mirror camera in the recorded output file (independent of local preview)."),
+        floatingCameraVisible: z
+          .boolean()
+          .optional()
+          .describe("Show or hide floating camera overlay in 'screen_cam' mode."),
+        floatingCameraShape: FloatingCameraShapeSchema.optional().describe(
+          "Floating camera shape: 'circle' (default) or 'rounded_rect'."
+        ),
+        floatingCameraCorner: PreviewPositionSchema.optional().describe(
+          "Floating camera corner: 'bottom-right' (default), 'bottom-left', 'top-right', or 'top-left'."
+        ),
+        floatingCameraSize: FloatingCameraSizePresetSchema.optional().describe(
+          "Floating camera size preset: 'small' (15%), 'medium' (22%, default), 'large' (32%), or 'custom'."
+        ),
+        floatingCameraCustomScalePct: z
+          .number()
+          .int()
+          .min(10)
+          .max(48)
+          .optional()
+          .describe("Custom floating camera size percentage (10..48) when size='custom'."),
+        floatingCameraMarginPct: z
+          .number()
+          .min(1)
+          .max(12)
+          .optional()
+          .describe("Floating camera margin from screen edges in percent (1..12, default 3)."),
         autoScrollOnRecord: z.boolean().optional(),
         countdownSeconds: z.number().int().min(0).max(10).optional(),
         scrollSpeedPxPerSec: z.number().min(4).max(160).optional(),
@@ -1262,6 +1297,27 @@ export function createOpenPrompterMcpServer(backend: OpenPrompterBackend): McpSe
               ...(args.quality !== undefined ? { quality: args.quality } : {}),
               ...(args.fps !== undefined ? { fps: args.fps } : {}),
               ...(args.mirrorPreview !== undefined ? { mirrorPreview: args.mirrorPreview } : {}),
+              ...(args.mirrorRecordedVideo !== undefined
+                ? { mirrorRecordedVideo: args.mirrorRecordedVideo }
+                : {}),
+              ...(args.floatingCameraVisible !== undefined
+                ? { floatingCameraVisible: args.floatingCameraVisible }
+                : {}),
+              ...(args.floatingCameraShape !== undefined
+                ? { floatingCameraShape: args.floatingCameraShape }
+                : {}),
+              ...(args.floatingCameraCorner !== undefined
+                ? { floatingCameraCorner: args.floatingCameraCorner }
+                : {}),
+              ...(args.floatingCameraSize !== undefined
+                ? { floatingCameraSize: args.floatingCameraSize }
+                : {}),
+              ...(args.floatingCameraCustomScalePct !== undefined
+                ? { floatingCameraCustomScalePct: args.floatingCameraCustomScalePct }
+                : {}),
+              ...(args.floatingCameraMarginPct !== undefined
+                ? { floatingCameraMarginPct: args.floatingCameraMarginPct }
+                : {}),
               ...(args.autoScrollOnRecord !== undefined
                 ? { autoScrollOnRecord: args.autoScrollOnRecord }
                 : {}),
