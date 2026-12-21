@@ -107,7 +107,7 @@ Desde Fase 1 (`UX-002`), `ProjectSchema` (`TeleprompterPreferencesSchema` + `Rec
 3. **Protección contra DNS Rebinding y CSRF Local:**
    - El servidor HTTP/WebSocket del puente rechaza inmediatamente cualquier petición cuya cabecera `Host` no sea `127.0.0.1:<puerto>` o `localhost:<puerto>`.
    - Rechaza cualquier cabecera `Origin` ajena a `http://127.0.0.1:<puerto>` o `http://localhost:<puerto>`.
-   - Requiere token criptográfico aleatorio (`256 bits`) comparado en tiempo constante (`timingSafeEqual`) y purga `#bridgeToken` de `window.location` en el primer ciclo síncrono de arranque.
+   - Requiere credencial criptográfica de sesión revocable (`256 bits`, canjeada una sola vez desde `#pairCode` en `POST /api/session/exchange` y almacenada en el servidor únicamente como hash `SHA-256` en `~/.openprompter/sessions.json`), manteniendo el secreto maestro `~/.openprompter/bridge.secret` (`0600` / ACL restringida `icacls`) confinado exclusivamente a procesos Node.js (nunca expuesto al navegador ni en URLs `http://` o `ws://`).
 
 ---
 

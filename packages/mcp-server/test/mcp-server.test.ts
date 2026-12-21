@@ -242,7 +242,8 @@ describe("@openprompter/mcp-server — MCP protocol, canonical store, multi-clie
       openBrowser: false
     });
     expect(openRes.structuredContent?.localUrl).toContain("http://127.0.0.1:");
-    expect(openRes.structuredContent?.localUrl).toContain("#bridgeToken=");
+    expect(openRes.structuredContent?.localUrl).toContain("#pairCode=");
+    expect(openRes.structuredContent?.localUrl).not.toContain("#bridgeToken=");
     expect(openRes.structuredContent?.requiresUserGestureForMedia).toBe(true);
   });
 
@@ -608,6 +609,102 @@ describe("@openprompter/mcp-server — MCP protocol, canonical store, multi-clie
       Buffer.from([0, 0, 0, 0, 0xc3, 0x28])
     );
     expect(invalidUtf8Code).toBe(1007);
+  });
+
+  it("BUG-002 — persists revocable hashed browser sessions across MCP server restarts without exposing bridge.secret, and enforces single & global revocation", async () => {
+    const first = await bootMcpClient(0);
+    const port = first.coordinator.getPort();
+    const internalIpcToken = first.coordinator.getToken();
+
+    const created = await first.client.callTool<{ project: { id: string } }>("create_project", {
+      name: "Persistencia entre Reinicios MCP"
+    });
+    const projectId = created.structuredContent?.project.id ?? "";
+
+    const opened = await first.client.callTool<{ localUrl: string }>("open_teleprompter", {
+      projectId,
+      view: "editor",
+      openBrowser: false
+    });
+    const pairMatch = /#pairCode=([a-f0-9]{64})/i.exec(opened.structuredContent?.localUrl ?? "");
+    expect(pairMatch?.[1]).toBeTruthy();
+    const pairCode = pairMatch?.[1] ?? "";
+
+    // 1. Canjear pairCode por única vez -> devuelve sessionToken revocable distinto de bridge.secret / internalIpcToken
+    const exchRes = await fetch(`http://127.0.0.1:${port}/api/session/exchange`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ pairCode })
+    });
+    expect(exchRes.status).toBe(200);
+    const { sessionId, sessionToken } = (await exchRes.json()) as {
+      sessionId: string;
+      sessionToken: string;
+    };
+    expect(sessionId).toMatch(/^sess-/);
+    expect(sessionToken).not.toBe(internalIpcToken);
+
+    // El código de emparejamiento es de un solo uso: un segundo intento debe fallar con 401
+    const replayRes = await fetch(`http://127.0.0.1:${port}/api/session/exchange`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ pairCode })
+    });
+    expect(replayRes.status).toBe(401);
+
+    // Verificar que en disco sessions.json guarda solo el hash SHA-256 (jamás el secreto en texto plano) y que bridge.secret nunca salió por HTTP
+    const rawSessionsJson = await readFile(join(tempDir, "sessions.json"), "utf8");
+    const rawMasterSecret = (await readFile(join(tempDir, "bridge.secret"), "utf8")).trim();
+    const rawSessionSecretPart = sessionToken.split(".")[1] ?? "";
+    expect(rawSessionsJson).not.toContain(rawSessionSecretPart);
+    expect(sessionToken).not.toContain(rawMasterSecret);
+
+    // 2. Detener por completo el servidor MCP #1 y levantar un servidor MCP #2 nuevo sobre el mismo dataDir
+    await first.coordinator.close();
+
+    const second = await bootMcpClient(0);
+    const newPort = second.coordinator.getPort();
+
+    // La credencial de sesión del navegador sigue siendo válida tras el reinicio completo del proceso MCP
+    const projectsAfterRestart = await fetch(`http://127.0.0.1:${newPort}/api/projects`, {
+      headers: { Authorization: `Bearer ${sessionToken}` }
+    });
+    expect(projectsAfterRestart.status).toBe(200);
+
+    // Ticket efímero de un solo uso para WebSocket funciona tras el reinicio y no puede reutilizarse
+    const ticketRes = await fetch(`http://127.0.0.1:${newPort}/api/session/ws-ticket`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${sessionToken}` }
+    });
+    expect(ticketRes.status).toBe(200);
+    const { ticket } = (await ticketRes.json()) as { ticket: string };
+
+    const ws = new WebSocket(`ws://127.0.0.1:${newPort}/ws?ticket=${encodeURIComponent(ticket)}`);
+    await new Promise<void>((res, rej) => {
+      ws.onopen = () => res();
+      ws.onerror = () => rej(new Error("WS failed with valid ticket"));
+    });
+
+    // 3. Revocar la sesión individual -> cierra el WebSocket activo (4001) y bloquea futuros accesos con 401
+    const closedPromise = new Promise<number>((res) => {
+      ws.onclose = (ev) => res(ev.code);
+    });
+
+    const revokeRes = await fetch(`http://127.0.0.1:${newPort}/api/session/revoke`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${sessionToken}`
+      },
+      body: "{}"
+    });
+    expect(revokeRes.status).toBe(200);
+    expect(await closedPromise).toBe(4001);
+
+    const afterRevoke = await fetch(`http://127.0.0.1:${newPort}/api/projects`, {
+      headers: { Authorization: `Bearer ${sessionToken}` }
+    });
+    expect(afterRevoke.status).toBe(401);
   });
 
   it("communicates cleanly over real spawned stdio child process with zero stdout protocol pollution", async () => {

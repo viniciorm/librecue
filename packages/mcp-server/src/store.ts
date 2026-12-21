@@ -13,6 +13,7 @@ import {
   ProjectSchema,
   type SupportedLocale
 } from "@openprompter/core";
+import { hardenSecretFilePermissions } from "./auth.js";
 
 const SAFE_ID_REGEX = /^[a-zA-Z0-9_-]{1,64}$/;
 
@@ -341,6 +342,7 @@ export class CanonicalProjectStore {
 
   async writeBridgeLock(info: BridgeLockInfo): Promise<void> {
     await this.atomicWriteUtf8(this.bridgeLockPath, JSON.stringify(info, null, 2));
+    await hardenSecretFilePermissions(this.bridgeLockPath);
   }
 
   async readBridgeLock(): Promise<BridgeLockInfo | null> {

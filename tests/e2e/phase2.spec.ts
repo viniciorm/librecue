@@ -18,12 +18,12 @@ class SpawnedStdioMcpDriver {
   private stderrLog = "";
   private nextId = 1;
 
-  constructor(dataDir: string) {
+  constructor(dataDir: string, port = 0) {
     this.child = spawn(process.execPath, [mcpServerEntryPath], {
       env: {
         ...process.env,
         OPENPROMPTER_DATA_DIR: dataDir,
-        OPENPROMPTER_PORT: "0"
+        OPENPROMPTER_PORT: String(port)
       },
       stdio: ["pipe", "pipe", "pipe"]
     });
@@ -115,6 +115,18 @@ class SpawnedStdioMcpDriver {
     } catch {
       // Ignorar
     }
+  }
+
+  async stopAndWaitExit(): Promise<void> {
+    if (this.child.exitCode !== null) return;
+    await new Promise<void>((res) => {
+      const fallback = setTimeout(() => res(), 2500);
+      this.child.once("exit", () => {
+        clearTimeout(fallback);
+        res();
+      });
+      this.close();
+    });
   }
 }
 
@@ -302,8 +314,9 @@ test.describe("Phase 2 — Live Bidirectional Sync Between Spawned MCP Server (s
       // 2. Abrir la URL local autenticada entregada por open_teleprompter
       await page.goto(opened.localUrl);
 
-      // El token efímero debe haberse limpiado inmediatamente de location.hash
+      // El código efímero #pairCode (o #bridgeToken) debe haberse limpiado inmediatamente de location.hash
       const hashAfterLoad = await page.evaluate(() => window.location.hash);
+      expect(hashAfterLoad).not.toContain("pairCode");
       expect(hashAfterLoad).not.toContain("bridgeToken");
 
       // Insignia de sincronización MCP activa y configuración cargada
@@ -481,7 +494,165 @@ test.describe("Phase 2 — Live Bidirectional Sync Between Spawned MCP Server (s
         )
         .toBe(2);
     } finally {
-      mcp.close();
+      await mcp.stopAndWaitExit();
+      await rm(tempDataDir, { recursive: true, force: true }).catch(() => undefined);
+    }
+  });
+
+  test("BUG-002 — survives full MCP process stop & restart without reload, preserves offline edits, keeps active recording uninterrupted on disconnect, supports multi-client Leader/Proxy, and handles session revocation & manual re-pair", async ({
+    page,
+    browserName
+  }) => {
+    test.skip(
+      browserName !== "chromium",
+      "Uses Chromium simulated MediaStream flags to verify active MediaRecorder survives MCP disconnect uninterrupted"
+    );
+
+    const tempDataDir = await mkdtemp(join(tmpdir(), "openprompter-bug002-"));
+    // Reservar un puerto loopback libre fijo para detener y reiniciar el proceso MCP en el mismo origen http://127.0.0.1:<port>
+    const net = await import("node:net");
+    const fixedPort = await new Promise<number>((res, rej) => {
+      const srv = net.createServer();
+      srv.listen(0, "127.0.0.1", () => {
+        const addr = srv.address();
+        const p = typeof addr === "object" && addr ? addr.port : 0;
+        srv.close(() => res(p));
+      });
+      srv.on("error", rej);
+    });
+
+    let mcp1: SpawnedStdioMcpDriver | null = new SpawnedStdioMcpDriver(tempDataDir, fixedPort);
+    let mcp2: SpawnedStdioMcpDriver | null = null;
+    let mcp3Proxy: SpawnedStdioMcpDriver | null = null;
+
+    try {
+      await mcp1.init();
+
+      // 1 y 2. Crear proyecto mediante MCP y abrirlo en el navegador
+      const created = await mcp1.callTool<{ project: { id: string } }>("create_project", {
+        name: "Prueba Aceptación BUG-002",
+        locale: "es",
+        layoutMode: "notebook"
+      });
+      const projectId = created.project.id;
+
+      await mcp1.callTool("create_script", {
+        projectId,
+        blocks: [
+          {
+            title: "1. Bloque Inicial",
+            paragraphs: ["Texto original antes de apagar el proceso MCP."]
+          }
+        ]
+      });
+
+      await mcp1.callTool("configure_recording", {
+        projectId,
+        mode: "video",
+        countdownSeconds: 0
+      });
+
+      const opened = await mcp1.callTool<{ localUrl: string }>("open_teleprompter", {
+        projectId,
+        view: "studio",
+        openBrowser: false
+      });
+
+      await page.goto(opened.localUrl);
+      await expect(page.getByTestId("mcp-sync-badge")).toHaveAttribute(
+        "data-mcp-state",
+        "connected"
+      );
+
+      // 9. Iniciar una grabación real y detener completamente el proceso MCP #1 en mitad de la grabación -> la grabación NO debe interrumpirse
+      await page.getByTestId("enable-devices-btn").click();
+      await page.getByTestId("start-recording-btn").click();
+      await expect(page.getByTestId("stop-recording-btn")).toBeVisible();
+      await page.waitForTimeout(450);
+
+      // 3. Detener completamente el proceso MCP #1 mientras MediaRecorder está grabando
+      await mcp1.stopAndWaitExit();
+      mcp1 = null;
+
+      await page.waitForTimeout(550);
+      // Confirmar que la grabación sigue activa sin interrupción pese a la caída total del servidor MCP
+      await expect(page.getByTestId("stop-recording-btn")).toBeVisible();
+      await page.getByTestId("stop-recording-btn").click();
+      await expect(page.getByTestId("review-take-panel")).toBeVisible();
+      await page.getByTestId("confirm-take-saved-btn").click();
+
+      // El indicador de estado muestra explícitamente Reconectando MCP…
+      await expect(page.getByTestId("mcp-sync-badge")).toHaveAttribute(
+        "data-mcp-state",
+        "reconnecting"
+      );
+
+      // 4. Modificar el guion desde el navegador mientras el servidor MCP sigue completamente apagado (y comprobar que el teleprompter sigue usable)
+      await page.getByTestId("tab-editor").click();
+      await page
+        .getByTestId("block-textarea")
+        .first()
+        .fill("Texto modificado offline por el usuario mientras el proceso MCP estaba apagado.");
+
+      await expect(page.getByTestId("mcp-pending-sync-badge")).toBeVisible();
+
+      await page.getByTestId("tab-prompter").click();
+      await expect(page.locator(".prompter-paragraph").first()).toContainText(
+        "Texto modificado offline por el usuario mientras el proceso MCP estaba apagado."
+      );
+      await page.getByTestId("exit-immersive-btn").click();
+
+      // 5 y 7. Reiniciar un nuevo proceso MCP #2 (Leader) y levantar en paralelo un segundo asistente MCP #3 (Proxy)
+      mcp2 = new SpawnedStdioMcpDriver(tempDataDir, fixedPort);
+      await mcp2.init();
+      mcp3Proxy = new SpawnedStdioMcpDriver(tempDataDir, fixedPort);
+      await mcp3Proxy.init();
+
+      // 6. Verificar reconexión automática SIN recargar la página y sincronización íntegra de cambios pendientes hacia ambos asistentes MCP
+      await expect(page.getByTestId("mcp-sync-badge")).toHaveAttribute(
+        "data-mcp-state",
+        "connected",
+        { timeout: 7000 }
+      );
+      await expect(page.getByTestId("mcp-pending-sync-badge")).toHaveCount(0);
+
+      await expect
+        .poll(
+          async () => {
+            const fromProxy = await mcp3Proxy?.callTool<{
+              project: { script: { blocks: Array<{ paragraphs: string[] }> } };
+            }>("get_project", { projectId });
+            return fromProxy?.project.script.blocks[0]?.paragraphs[0] ?? "";
+          },
+          { timeout: 5000 }
+        )
+        .toBe("Texto modificado offline por el usuario mientras el proceso MCP estaba apagado.");
+
+      // 8. Revocación explícita de sesión desde la interfaz y nuevo emparejamiento manual sin recargar
+      await page.getByTestId("mcp-revoke-btn").click();
+      await expect(page.getByTestId("mcp-sync-badge")).toHaveAttribute(
+        "data-mcp-state",
+        "disconnected"
+      );
+
+      // Generar un nuevo enlace de emparejamiento desde el segundo asistente MCP y emparejar manualmente
+      const rePairOpen = await mcp3Proxy.callTool<{ localUrl: string }>("open_teleprompter", {
+        projectId,
+        view: "editor",
+        openBrowser: false
+      });
+      page.once("dialog", (d) => d.accept(rePairOpen.localUrl));
+      await page.getByTestId("mcp-reconnect-btn").click();
+
+      await expect(page.getByTestId("mcp-sync-badge")).toHaveAttribute(
+        "data-mcp-state",
+        "connected",
+        { timeout: 5000 }
+      );
+    } finally {
+      await mcp3Proxy?.stopAndWaitExit();
+      await mcp2?.stopAndWaitExit();
+      await mcp1?.stopAndWaitExit();
       await rm(tempDataDir, { recursive: true, force: true }).catch(() => undefined);
     }
   });

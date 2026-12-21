@@ -19,6 +19,7 @@ import {
   SessionStateEnum
 } from "@openprompter/core";
 import { z } from "zod";
+import { BridgeAuthManager, type VerifiedAuthPrincipal } from "./auth.js";
 import { MCP_SECURITY_POLICY } from "./contracts.js";
 import {
   assertSafeIdentifier,
@@ -222,28 +223,39 @@ const MAX_CONCURRENT_WS_CLIENTS = 16;
  */
 export class LoopbackBridgeLeader {
   readonly store: CanonicalProjectStore;
+  readonly auth: BridgeAuthManager;
   readonly host = "127.0.0.1" as const;
-  readonly token: string;
   readonly webDistDir: string;
   private readonly requestedPort: number;
   private boundPort = 0;
   private httpServer: HttpServer | null = null;
   private readonly wsClients = new Map<string, MinimalWsConnection>();
+  private readonly wsSessionByConnId = new Map<string, string | null>();
   private readonly tabTelemetry = new Map<string, ClientTabTelemetry>();
   private readonly allowBrowserLaunch: boolean;
 
   constructor(options: {
     store: CanonicalProjectStore;
+    auth?: BridgeAuthManager;
     port?: number;
     token?: string;
     webDistDir?: string;
     allowBrowserLaunch?: boolean;
   }) {
     this.store = options.store;
+    this.auth =
+      options.auth ??
+      new BridgeAuthManager(
+        this.store.dataDir,
+        options.token ? { explicitToken: options.token } : undefined
+      );
     this.requestedPort = options.port ?? MCP_SECURITY_POLICY.defaultBridgePort;
-    this.token = options.token ?? randomBytes(32).toString("hex");
     this.webDistDir = resolveWebDistDirectory(options.webDistDir);
     this.allowBrowserLaunch = options.allowBrowserLaunch ?? true;
+  }
+
+  get token(): string {
+    return this.auth.getInternalIpcToken();
   }
 
   getPort(): number {
@@ -260,13 +272,16 @@ export class LoopbackBridgeLeader {
 
   async start(): Promise<number> {
     await this.store.ensureDirectories();
+    await this.auth.init();
 
     const srv = createServer((req, res) => {
       void this.handleHttpRequest(req, res);
     });
 
     srv.on("upgrade", (req, socket, head) => {
-      this.handleWsUpgrade(req, socket, head);
+      void this.handleWsUpgrade(req, socket, head).catch(() => {
+        socket.destroy();
+      });
     });
 
     await new Promise<void>((resolvePromise, rejectPromise) => {
@@ -302,6 +317,7 @@ export class LoopbackBridgeLeader {
       client.close(1001, "Bridge shutting down");
     }
     this.wsClients.clear();
+    this.wsSessionByConnId.clear();
     this.tabTelemetry.clear();
 
     if (this.httpServer) {
@@ -386,7 +402,8 @@ export class LoopbackBridgeLeader {
       query.set("block", params.blockId);
     }
 
-    const targetUrl = `http://127.0.0.1:${this.boundPort}/?${query.toString()}#bridgeToken=${this.token}`;
+    const pairCode = await this.auth.issuePairingCode();
+    const targetUrl = `http://127.0.0.1:${this.boundPort}/?${query.toString()}#pairCode=${pairCode}`;
 
     const navPayload = JSON.stringify({
       type: "navigate_project",
@@ -487,7 +504,7 @@ export class LoopbackBridgeLeader {
     const pathname = reqUrl.pathname;
     const method = (req.method ?? "GET").toUpperCase();
 
-    // 2. Rutas autenticadas de API (/api/*)
+    // 2. Rutas de API (/api/*) con validación obligatoria de Origin (defensa CSRF)
     if (pathname.startsWith("/api/")) {
       if (!isAllowedLoopbackOrigin(req.headers.origin, this.boundPort)) {
         this.sendJson(res, 403, {
@@ -497,17 +514,43 @@ export class LoopbackBridgeLeader {
         return;
       }
 
+      // 2a. Canje único de código de emparejamiento efímero (#pairCode -> credencial de sesión revocable)
+      if (method === "POST" && pathname === "/api/session/exchange") {
+        try {
+          const body = (await this.readJsonBody(req)) as { pairCode?: unknown };
+          const pairCode = typeof body.pairCode === "string" ? body.pairCode : "";
+          const ua =
+            typeof req.headers["user-agent"] === "string" ? req.headers["user-agent"] : undefined;
+          const issued = await this.auth.exchangePairingCode(pairCode, ua);
+          if (!issued) {
+            this.sendJson(res, 401, {
+              error: "INVALID_PAIR_CODE",
+              message: "Pairing code is invalid, expired, or has already been redeemed."
+            });
+            return;
+          }
+          this.sendJson(res, 200, issued);
+        } catch (err) {
+          this.sendJson(res, 400, {
+            error: "BAD_REQUEST",
+            message: err instanceof Error ? err.message : String(err)
+          });
+        }
+        return;
+      }
+
       const providedToken = this.extractBearerOrHeaderToken(req);
-      if (!verifyTokenConstantTime(providedToken, this.token)) {
+      const principal = await this.auth.verifyBearerToken(providedToken);
+      if (!principal) {
         this.sendJson(res, 401, {
-          error: "UNAUTHORIZED",
-          message: "Missing or invalid OpenPrompter loopback session token."
+          error: "SESSION_REVOKED_OR_INVALID",
+          message: "Missing, invalid, or revoked OpenPrompter loopback session credential."
         });
         return;
       }
 
       try {
-        await this.routeAuthenticatedApi(method, pathname, reqUrl, req, res);
+        await this.routeAuthenticatedApi(method, pathname, reqUrl, req, res, principal);
       } catch (err) {
         if (err instanceof BridgeSecurityError) {
           this.sendJson(res, err.statusCode, { error: "SECURITY_ERROR", message: err.message });
@@ -541,12 +584,22 @@ export class LoopbackBridgeLeader {
     await this.serveWebStaticAsset(pathname, res);
   }
 
+  disconnectSessionSockets(sessionId?: string): void {
+    for (const [connId, conn] of this.wsClients.entries()) {
+      const boundSession = this.wsSessionByConnId.get(connId);
+      if (!sessionId || boundSession === sessionId) {
+        conn.close(4001, "Session revoked");
+      }
+    }
+  }
+
   private async routeAuthenticatedApi(
     method: string,
     pathname: string,
     reqUrl: URL,
     req: IncomingMessage,
-    res: ServerResponse
+    res: ServerResponse,
+    principal: VerifiedAuthPrincipal
   ): Promise<void> {
     if (method === "GET" && pathname === "/api/health") {
       this.sendJson(res, 200, {
@@ -555,6 +608,39 @@ export class LoopbackBridgeLeader {
         port: this.boundPort,
         connectedBrowserClients: this.wsClients.size
       });
+      return;
+    }
+
+    if (method === "POST" && pathname === "/api/session/ws-ticket") {
+      const sid =
+        principal.kind === "browser_session" ? principal.sessionId : `ipc-${principal.kind}`;
+      const ticket = this.auth.issueWsUpgradeTicket(sid);
+      this.sendJson(res, 200, { ticket });
+      return;
+    }
+
+    if (method === "POST" && pathname === "/api/session/revoke") {
+      const body = (await this.readJsonBody(req)) as { revokeAll?: boolean };
+      if (body.revokeAll && principal.kind !== "browser_session") {
+        await this.auth.rotateMasterSecretAndRevokeAll();
+        this.disconnectSessionSockets();
+        await this.store.writeBridgeLock({
+          pid: process.pid,
+          host: "127.0.0.1",
+          port: this.boundPort,
+          token: this.token,
+          startedAt: new Date().toISOString()
+        });
+        this.sendJson(res, 200, { ok: true, revokedAll: true });
+        return;
+      }
+      if (principal.kind === "browser_session") {
+        const revoked = await this.auth.revokeSession(principal.sessionId);
+        this.disconnectSessionSockets(principal.sessionId);
+        this.sendJson(res, 200, { ok: true, revoked, sessionId: principal.sessionId });
+        return;
+      }
+      this.sendJson(res, 200, { ok: true, revoked: false });
       return;
     }
 
@@ -695,11 +781,11 @@ export class LoopbackBridgeLeader {
     });
   }
 
-  private handleWsUpgrade(
+  private async handleWsUpgrade(
     req: IncomingMessage,
     socket: Parameters<typeof acceptWebSocketUpgrade>[1],
     head: Buffer
-  ): void {
+  ): Promise<void> {
     const hostCheck = validateHostHeader(req.headers.host, ["127.0.0.1", "localhost"]);
     if (!hostCheck.ok) {
       socket.write("HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n");
@@ -720,11 +806,26 @@ export class LoopbackBridgeLeader {
       return;
     }
 
-    const tokenCandidate = reqUrl.searchParams.get("token") ?? this.extractBearerOrHeaderToken(req);
-    if (!verifyTokenConstantTime(tokenCandidate, this.token)) {
-      socket.write("HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n");
-      socket.destroy();
-      return;
+    let authenticatedSessionId: string | null = null;
+    const ticketParam = reqUrl.searchParams.get("ticket");
+    if (ticketParam) {
+      const ticketSession = this.auth.consumeWsUpgradeTicket(ticketParam);
+      if (!ticketSession) {
+        socket.write("HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n");
+        socket.destroy();
+        return;
+      }
+      authenticatedSessionId = ticketSession.startsWith("ipc-") ? null : ticketSession;
+    } else {
+      const tokenCandidate =
+        reqUrl.searchParams.get("token") ?? this.extractBearerOrHeaderToken(req);
+      const principal = await this.auth.verifyBearerToken(tokenCandidate);
+      if (!principal) {
+        socket.write("HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n");
+        socket.destroy();
+        return;
+      }
+      authenticatedSessionId = principal.kind === "browser_session" ? principal.sessionId : null;
     }
 
     if (this.wsClients.size >= MAX_CONCURRENT_WS_CLIENTS) {
@@ -740,12 +841,14 @@ export class LoopbackBridgeLeader {
       },
       onClose: (c) => {
         this.wsClients.delete(c.id);
+        this.wsSessionByConnId.delete(c.id);
         this.tabTelemetry.delete(c.id);
       }
     });
 
     if (!conn) return;
     this.wsClients.set(clientId, conn);
+    this.wsSessionByConnId.set(clientId, authenticatedSessionId);
     this.tabTelemetry.set(clientId, {
       state: "idle",
       activeProjectId: null,
@@ -863,6 +966,7 @@ export class LoopbackBridgeLeader {
  */
 export class BridgeCoordinator implements OpenPrompterBackend {
   private readonly store: CanonicalProjectStore;
+  private readonly auth: BridgeAuthManager;
   private readonly preferredPort: number;
   private readonly webDistDir: string | undefined;
   private readonly allowBrowserLaunch: boolean;
@@ -880,6 +984,7 @@ export class BridgeCoordinator implements OpenPrompterBackend {
   }) {
     assertLoopbackBindHost(options?.host ?? MCP_SECURITY_POLICY.defaultBindHost);
     this.store = options?.store ?? new CanonicalProjectStore(options?.dataDir);
+    this.auth = new BridgeAuthManager(this.store.dataDir);
     this.preferredPort =
       options?.port ??
       Number(process.env.OPENPROMPTER_PORT || MCP_SECURITY_POLICY.defaultBridgePort);
@@ -889,12 +994,19 @@ export class BridgeCoordinator implements OpenPrompterBackend {
 
   async init(): Promise<void> {
     await this.store.ensureDirectories();
+    await this.auth.init();
 
     // 1. Si existe un líder saludable registrado en bridge.json (cuando el puerto es fijo > 0), conectarse como Proxy
     if (this.preferredPort > 0) {
       const existingLock = await this.store.readBridgeLock();
-      if (existingLock && (await this.probeLeaderHealth(existingLock.port, existingLock.token))) {
-        this.proxyInfo = { port: existingLock.port, token: existingLock.token };
+      const candidateTok = existingLock?.token ?? this.auth.getInternalIpcToken();
+      if (existingLock && (await this.probeLeaderHealth(existingLock.port, candidateTok))) {
+        this.proxyInfo = { port: existingLock.port, token: candidateTok };
+        return;
+      }
+      // Incluso si bridge.json desapareció pero un líder nuestro del mismo usuario escucha en preferredPort:
+      if (await this.probeLeaderHealth(this.preferredPort, this.auth.getInternalIpcToken())) {
+        this.proxyInfo = { port: this.preferredPort, token: this.auth.getInternalIpcToken() };
         return;
       }
     }
@@ -902,6 +1014,7 @@ export class BridgeCoordinator implements OpenPrompterBackend {
     // 2. Intentar iniciar como Líder en 127.0.0.1
     const candidateLeader = new LoopbackBridgeLeader({
       store: this.store,
+      auth: this.auth,
       port: this.preferredPort,
       ...(this.webDistDir ? { webDistDir: this.webDistDir } : {}),
       allowBrowserLaunch: this.allowBrowserLaunch
@@ -915,16 +1028,19 @@ export class BridgeCoordinator implements OpenPrompterBackend {
     } catch (err) {
       const code = (err as NodeJS.ErrnoException).code;
       if (code === "EADDRINUSE") {
-        // Otro proceso acaba de adquirir el puerto: leer su lock y operar como Proxy autenticado
+        // Otro proceso acaba de adquirir el puerto: conectarse usando bridge.json o el token IPC derivado de bridge.secret
         await new Promise((r) => setTimeout(r, 80));
         const lock = await this.store.readBridgeLock();
-        if (lock && (await this.probeLeaderHealth(lock.port, lock.token))) {
-          this.proxyInfo = { port: lock.port, token: lock.token };
+        const tok = lock?.token ?? this.auth.getInternalIpcToken();
+        const portToProbe = lock?.port ?? this.preferredPort;
+        if (portToProbe > 0 && (await this.probeLeaderHealth(portToProbe, tok))) {
+          this.proxyInfo = { port: portToProbe, token: tok };
           return;
         }
         // Si el puerto está ocupado por otra aplicación ajena en el sistema, usar un puerto efímero libre en 127.0.0.1
         const fallbackLeader = new LoopbackBridgeLeader({
           store: this.store,
+          auth: this.auth,
           port: 0,
           ...(this.webDistDir ? { webDistDir: this.webDistDir } : {}),
           allowBrowserLaunch: this.allowBrowserLaunch
@@ -1143,6 +1259,28 @@ export class BridgeCoordinator implements OpenPrompterBackend {
       return this.leader.openInBrowser(params);
     }
     return this.proxyRequest<BrowserOpenResult>("POST", "/api/open", params);
+  }
+
+  async revokeAllSessions(): Promise<void> {
+    await this.ensureActiveBackend();
+    if (this.leader) {
+      await this.auth.rotateMasterSecretAndRevokeAll();
+      this.leader.disconnectSessionSockets();
+      await this.store.writeBridgeLock({
+        pid: process.pid,
+        host: "127.0.0.1",
+        port: this.leader.getPort(),
+        token: this.leader.token,
+        startedAt: new Date().toISOString()
+      });
+      return;
+    }
+    await this.proxyRequest("POST", "/api/session/revoke", { revokeAll: true });
+  }
+
+  async issueBrowserPairingCode(): Promise<string> {
+    await this.auth.init();
+    return this.auth.issuePairingCode();
   }
 
   async close(): Promise<void> {

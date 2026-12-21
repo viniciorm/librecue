@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { pathToFileURL } from "node:url";
 import { serveStdio } from "@modelcontextprotocol/server/stdio";
+import { BridgeAuthManager, hardenSecretFilePermissions } from "./auth.js";
 import { BridgeCoordinator } from "./bridge.js";
 import {
   MCP_SECURITY_POLICY,
@@ -20,9 +21,11 @@ export type {
 } from "./bridge.js";
 export type { OpenPrompterMcpToolName, SecurityPolicy };
 export {
+  BridgeAuthManager,
   BridgeCoordinator,
   CanonicalProjectStore,
   createOpenPrompterMcpServer,
+  hardenSecretFilePermissions,
   MCP_SECURITY_POLICY,
   OPENPROMPTER_MCP_TOOLS,
   PLANNED_MCP_TOOLS,
@@ -30,9 +33,30 @@ export {
 };
 
 async function startCli(): Promise<void> {
+  const cliArgs = process.argv.slice(2);
   const host = process.env.OPENPROMPTER_BIND_HOST?.trim() || MCP_SECURITY_POLICY.defaultBindHost;
   const port = Number(process.env.OPENPROMPTER_PORT || MCP_SECURITY_POLICY.defaultBridgePort);
   const dataDir = process.env.OPENPROMPTER_DATA_DIR?.trim() || undefined;
+
+  if (cliArgs.includes("--revoke-sessions")) {
+    const store = new CanonicalProjectStore(dataDir);
+    const auth = new BridgeAuthManager(store.dataDir);
+    await auth.init();
+    await auth.rotateMasterSecretAndRevokeAll();
+    process.stderr.write(
+      "[openprompter-mcp] Rotated master secret and revoked all active browser sessions.\n"
+    );
+    process.exit(0);
+  }
+
+  if (cliArgs.includes("--print-pair-url")) {
+    const store = new CanonicalProjectStore(dataDir);
+    const auth = new BridgeAuthManager(store.dataDir);
+    await auth.init();
+    const pairCode = await auth.issuePairingCode();
+    process.stderr.write(`http://127.0.0.1:${port}/#pairCode=${pairCode}\n`);
+    process.exit(0);
+  }
 
   const coordinator = new BridgeCoordinator({
     host,

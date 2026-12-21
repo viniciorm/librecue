@@ -102,6 +102,7 @@ export class OpenPrompterApp {
   // Elementos multimedia persistentes para no interrumpir stream entre Configuración y Grabación Activa
   private readonly hiddenSourceVideo: HTMLVideoElement;
   private readonly sharedPreviewCanvas: HTMLCanvasElement;
+  private mcpStatusMountEl: HTMLElement | null = null;
   private micMeterFillEl: HTMLElement | null = null;
   private clockTextEl: HTMLElement | null = null;
   private scrollToggleBtnEl: HTMLButtonElement | null = null;
@@ -259,21 +260,19 @@ export class OpenPrompterApp {
     this.recorder.bindElements(this.hiddenSourceVideo, this.sharedPreviewCanvas);
 
     this.mcpBridge = new McpBridgeClient({
-      onConnectionChange: (connected) => {
-        if (connected) {
-          this.reportLiveSessionTelemetry();
-          for (const [dirtyId, baseRev] of this.dirtyBaseRevisionByProject.entries()) {
-            if (this.pendingRemoteDecisions.has(dirtyId)) continue;
-            const localProj = this.projects.find((p) => p.id === dirtyId);
-            if (localProj) {
-              this.mcpBridge.pushProjectUpdate(
-                localProj,
-                baseRev !== "__local_new__" ? { expectedUpdatedAt: baseRev } : undefined
-              );
-            }
-          }
+      onConnectionStateChange: () => {
+        // Jamás tocar el DOM ni interrumpir MediaRecorder durante una grabación o cuenta regresiva activa
+        if (this.recorder.isRecording() || this.countdownRemaining !== null) {
+          return;
         }
-        this.rerenderPreservingReadingState();
+        if (this.mcpStatusMountEl?.isConnected) {
+          this.refreshMcpHeaderStatusInPlace();
+        } else {
+          this.rerenderPreservingReadingState();
+        }
+      },
+      onReconnectedSyncRequested: async () => {
+        await this.reconcileWithServerOnConnect();
       },
       onProjectAck: ({ projectId, updatedAt }) => {
         this.lastSyncedRevisionByProject.set(projectId, updatedAt);
@@ -283,14 +282,18 @@ export class OpenPrompterApp {
         } else {
           this.dirtyBaseRevisionByProject.set(projectId, updatedAt);
         }
+        this.persistSyncTrackingState();
         this.reportLiveSessionTelemetry();
+        this.refreshMcpHeaderStatusInPlace();
       },
       onRemoteSyncConflict: ({ projectId, serverProject }) => {
         const localProj = this.projects.find((p) => p.id === projectId);
         if (localProj && this.areProjectsContentEqual(localProj, serverProject)) {
           this.lastSyncedRevisionByProject.set(projectId, serverProject.updatedAt);
           this.dirtyBaseRevisionByProject.delete(projectId);
+          this.persistSyncTrackingState();
           this.reportLiveSessionTelemetry();
+          this.refreshMcpHeaderStatusInPlace();
           return;
         }
         this.pendingRemoteDecisions.set(projectId, {
@@ -307,6 +310,8 @@ export class OpenPrompterApp {
           if (existingLocal.updatedAt === incoming.updatedAt) {
             this.dirtyBaseRevisionByProject.delete(incoming.id);
           }
+          this.persistSyncTrackingState();
+          this.refreshMcpHeaderStatusInPlace();
           return;
         }
 
@@ -391,36 +396,14 @@ export class OpenPrompterApp {
     document.documentElement.lang = this.locale;
 
     let loadedProjects = await this.storage.loadProjects();
+    if (this.mcpBridge.getConnectionState() !== "inactive") {
+      this.restorePersistedSyncTrackingState();
+    }
+    this.projects = loadedProjects;
+
     if (bridgeDiscovery.active) {
-      const canonicalProjects = await this.mcpBridge.fetchCanonicalProjects();
-      if (canonicalProjects.length > 0) {
-        const mergedById = new Map<string, Project>();
-        for (const localProj of loadedProjects) {
-          mergedById.set(localProj.id, localProj);
-        }
-        for (const remoteProj of canonicalProjects) {
-          const localProj = mergedById.get(remoteProj.id);
-          this.lastSyncedRevisionByProject.set(remoteProj.id, remoteProj.updatedAt);
-          if (
-            !localProj ||
-            this.areProjectsContentEqual(localProj, remoteProj) ||
-            remoteProj.updatedAt >= localProj.updatedAt
-          ) {
-            mergedById.set(remoteProj.id, remoteProj);
-            await this.storage.saveProject(remoteProj);
-          } else {
-            // El usuario editó localmente más recientemente mientras el puente no estaba conectado: conservar versión local y ofrecer decisión explícita
-            this.dirtyBaseRevisionByProject.set(localProj.id, remoteProj.updatedAt);
-            this.pendingRemoteDecisions.set(localProj.id, {
-              remoteProject: remoteProj,
-              reason: "conflict"
-            });
-          }
-        }
-        loadedProjects = [...mergedById.values()].sort((a, b) =>
-          b.updatedAt.localeCompare(a.updatedAt)
-        );
-      }
+      await this.reconcileWithServerOnConnect();
+      loadedProjects = this.projects;
     }
 
     if (loadedProjects.length === 0) {
@@ -476,7 +459,7 @@ export class OpenPrompterApp {
 
     this.attachGlobalListeners();
     if (bridgeDiscovery.active) {
-      this.mcpBridge.connectWebSocket();
+      void this.mcpBridge.connectWebSocket();
     }
     this.render();
   }
@@ -500,6 +483,190 @@ export class OpenPrompterApp {
     this.activeTake = next;
   }
 
+  private loadOrSaveSyncStorageKey(): string {
+    return "openprompter.mcp.syncState.v1";
+  }
+
+  private restorePersistedSyncTrackingState(): void {
+    if (typeof window === "undefined") return;
+    try {
+      const raw = window.localStorage?.getItem(this.loadOrSaveSyncStorageKey());
+      if (!raw) return;
+      const parsed = JSON.parse(raw) as {
+        lastSynced?: Record<string, string>;
+        dirtyBase?: Record<string, string>;
+      };
+      if (parsed.lastSynced && typeof parsed.lastSynced === "object") {
+        for (const [k, v] of Object.entries(parsed.lastSynced)) {
+          if (typeof v === "string") this.lastSyncedRevisionByProject.set(k, v);
+        }
+      }
+      if (parsed.dirtyBase && typeof parsed.dirtyBase === "object") {
+        for (const [k, v] of Object.entries(parsed.dirtyBase)) {
+          if (typeof v === "string") this.dirtyBaseRevisionByProject.set(k, v);
+        }
+      }
+    } catch {
+      // Ignorar si localStorage está restringido
+    }
+  }
+
+  private persistSyncTrackingState(): void {
+    if (typeof window === "undefined" || !this.mcpBridge.isLoopbackOrigin()) return;
+    try {
+      const payload = {
+        lastSynced: Object.fromEntries(this.lastSyncedRevisionByProject.entries()),
+        dirtyBase: Object.fromEntries(this.dirtyBaseRevisionByProject.entries())
+      };
+      window.localStorage?.setItem(this.loadOrSaveSyncStorageKey(), JSON.stringify(payload));
+    } catch {
+      // Ignorar
+    }
+  }
+
+  /**
+   * Reconcilia de forma no destructiva los proyectos locales con el servidor MCP al arrancar o reconectar:
+   * - Si el usuario editó mientras el servidor estaba apagado (`dirtyBase === remote.updatedAt`),
+   *   sincroniza automáticamente los cambios pendientes (`fast-forward`) sin perder nada.
+   * - Si ambas partes modificaron mientras estaban desconectadas (o existe divergencia previa sin base conocida),
+   *   conserva intacta la versión local en pantalla y activa `Conflicto de versiones` para decisión explícita.
+   */
+  private async reconcileWithServerOnConnect(): Promise<void> {
+    // Vaciar cualquier debounce local pendiente hacia IndexedDB antes de comparar
+    if (this.saveDebounceTimer) {
+      clearTimeout(this.saveDebounceTimer);
+      this.saveDebounceTimer = null;
+      const activeLocal = this.projects.find((p) => p.id === this.activeProjectId);
+      if (activeLocal) {
+        await this.storage.saveProject(activeLocal);
+      }
+    }
+
+    const canonicalProjects = await this.mcpBridge.fetchCanonicalProjects();
+    if (!canonicalProjects) {
+      return;
+    }
+
+    const mergedById = new Map<string, Project>();
+    for (const localProj of this.projects) {
+      mergedById.set(localProj.id, localProj);
+    }
+    const seenRemoteIds = new Set<string>();
+    let uiNeedsRefresh = false;
+
+    for (const remoteProj of canonicalProjects) {
+      seenRemoteIds.add(remoteProj.id);
+      const localProj = mergedById.get(remoteProj.id);
+
+      if (!localProj) {
+        mergedById.set(remoteProj.id, remoteProj);
+        this.lastSyncedRevisionByProject.set(remoteProj.id, remoteProj.updatedAt);
+        await this.storage.saveProject(remoteProj);
+        uiNeedsRefresh = true;
+        continue;
+      }
+
+      if (this.areProjectsContentEqual(localProj, remoteProj)) {
+        this.lastSyncedRevisionByProject.set(remoteProj.id, remoteProj.updatedAt);
+        this.dirtyBaseRevisionByProject.delete(remoteProj.id);
+        continue;
+      }
+
+      const dirtyBase = this.dirtyBaseRevisionByProject.get(remoteProj.id);
+      const isActiveRecording =
+        this.activeProjectId === remoteProj.id &&
+        (this.recorder.isRecording() || this.countdownRemaining !== null);
+
+      if (dirtyBase) {
+        if (dirtyBase === remoteProj.updatedAt && !this.pendingRemoteDecisions.has(remoteProj.id)) {
+          // Edición offline limpia del usuario: el servidor sigue en la revisión base -> sincronizar automáticamente
+          const putRes = await this.mcpBridge.putProjectHttp(localProj, {
+            expectedUpdatedAt: dirtyBase
+          });
+          if (putRes.status === "saved") {
+            mergedById.set(localProj.id, putRes.project);
+            await this.storage.saveProject(putRes.project);
+            this.lastSyncedRevisionByProject.set(localProj.id, putRes.project.updatedAt);
+            this.dirtyBaseRevisionByProject.delete(localProj.id);
+            uiNeedsRefresh = true;
+          } else if (putRes.status === "conflict" && putRes.serverProject) {
+            this.pendingRemoteDecisions.set(localProj.id, {
+              remoteProject: putRes.serverProject,
+              reason: "conflict"
+            });
+            uiNeedsRefresh = true;
+          }
+        } else {
+          // Ambas partes cambiaron mientras estaban desconectadas: conservar edición local y pedir decisión explícita
+          this.pendingRemoteDecisions.set(localProj.id, {
+            remoteProject: remoteProj,
+            reason: "conflict"
+          });
+          uiNeedsRefresh = true;
+        }
+        continue;
+      }
+
+      // No había dirtyBase registrado, pero localProj es más reciente (p. ej. edición previa antes de reconectar sesión)
+      if (localProj.updatedAt > remoteProj.updatedAt) {
+        this.lastSyncedRevisionByProject.set(remoteProj.id, remoteProj.updatedAt);
+        this.dirtyBaseRevisionByProject.set(localProj.id, remoteProj.updatedAt);
+        this.pendingRemoteDecisions.set(localProj.id, {
+          remoteProject: remoteProj,
+          reason: isActiveRecording ? "recording" : "conflict"
+        });
+        uiNeedsRefresh = true;
+        continue;
+      }
+
+      // El servidor tiene una versión más nueva y el usuario no tenía cambios locales pendientes
+      if (isActiveRecording) {
+        this.pendingRemoteDecisions.set(remoteProj.id, {
+          remoteProject: remoteProj,
+          reason: "recording"
+        });
+        uiNeedsRefresh = true;
+      } else {
+        mergedById.set(remoteProj.id, remoteProj);
+        this.lastSyncedRevisionByProject.set(remoteProj.id, remoteProj.updatedAt);
+        await this.storage.saveProject(remoteProj);
+        uiNeedsRefresh = true;
+      }
+    }
+
+    // Sincronizar también proyectos nuevos creados localmente mientras el servidor MCP estaba apagado
+    for (const [id, dirtyBase] of [...this.dirtyBaseRevisionByProject.entries()]) {
+      if (seenRemoteIds.has(id) || this.pendingRemoteDecisions.has(id)) continue;
+      const localOnly = mergedById.get(id);
+      if (localOnly && dirtyBase === "__local_new__") {
+        const putRes = await this.mcpBridge.putProjectHttp(localOnly);
+        if (putRes.status === "saved") {
+          mergedById.set(id, putRes.project);
+          await this.storage.saveProject(putRes.project);
+          this.lastSyncedRevisionByProject.set(id, putRes.project.updatedAt);
+          this.dirtyBaseRevisionByProject.delete(id);
+          uiNeedsRefresh = true;
+        }
+      }
+    }
+
+    this.projects = [...mergedById.values()].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+    this.persistSyncTrackingState();
+
+    if (this.recorder.isRecording() || this.countdownRemaining !== null) {
+      if (this.pendingRemoteDecisions.has(this.activeProjectId)) {
+        this.rerenderPreservingReadingState();
+      }
+      return;
+    }
+
+    if (uiNeedsRefresh) {
+      this.rerenderPreservingReadingState();
+    } else {
+      this.refreshMcpHeaderStatusInPlace();
+    }
+  }
+
   private areProjectsContentEqual(a: Project, b: Project): boolean {
     const normA = { ...a, updatedAt: "", script: { ...a.script, updatedAt: "" } };
     const normB = { ...b, updatedAt: "", script: { ...b.script, updatedAt: "" } };
@@ -511,6 +678,7 @@ export class OpenPrompterApp {
     this.lastSyncedRevisionByProject.set(incoming.id, incoming.updatedAt);
     this.dirtyBaseRevisionByProject.delete(incoming.id);
     this.pendingRemoteDecisions.delete(incoming.id);
+    this.persistSyncTrackingState();
 
     const exists = this.projects.some((p) => p.id === incoming.id);
     this.projects = exists
@@ -554,8 +722,19 @@ export class OpenPrompterApp {
     this.projects = this.projects.map((p) => (p.id === projectId ? baseAfter : p));
     this.pendingRemoteDecisions.delete(projectId);
     this.dirtyBaseRevisionByProject.set(projectId, pending.remoteProject.updatedAt);
+    this.persistSyncTrackingState();
     void this.storage.saveProject(baseAfter);
-    this.mcpBridge.pushProjectUpdate(baseAfter, { forceOverwrite: true });
+    const sentWs = this.mcpBridge.pushProjectUpdate(baseAfter, { forceOverwrite: true });
+    if (!sentWs) {
+      void this.mcpBridge.putProjectHttp(baseAfter).then((res) => {
+        if (res.status === "saved") {
+          this.lastSyncedRevisionByProject.set(projectId, res.project.updatedAt);
+          this.dirtyBaseRevisionByProject.delete(projectId);
+          this.persistSyncTrackingState();
+          this.refreshMcpHeaderStatusInPlace();
+        }
+      });
+    }
     this.reportLiveSessionTelemetry();
     this.rerenderPreservingReadingState();
   }
@@ -579,17 +758,24 @@ export class OpenPrompterApp {
     });
     this.projects = [forked, ...this.projects];
     this.dirtyBaseRevisionByProject.set(forked.id, "__local_new__");
+    this.persistSyncTrackingState();
     void this.storage.saveProject(forked);
-    this.mcpBridge.pushProjectUpdate(forked, { forceOverwrite: true });
+    if (!this.mcpBridge.pushProjectUpdate(forked, { forceOverwrite: true })) {
+      void this.mcpBridge.putProjectHttp(forked);
+    }
 
     this.applyAcceptedRemoteProject(pending.remoteProject);
   }
 
   private updateActiveProject(mutator: (current: Project) => Project, reRender = true): void {
     const current = this.getActiveProject();
-    if (this.mcpBridge.isActiveSession() && !this.dirtyBaseRevisionByProject.has(current.id)) {
+    if (
+      this.mcpBridge.getConnectionState() !== "inactive" &&
+      !this.dirtyBaseRevisionByProject.has(current.id)
+    ) {
       const baseRev = this.lastSyncedRevisionByProject.get(current.id) ?? "__local_new__";
       this.dirtyBaseRevisionByProject.set(current.id, baseRev);
+      this.persistSyncTrackingState();
     }
     const rawMutated = mutator(current);
     const updated =
@@ -602,6 +788,8 @@ export class OpenPrompterApp {
     this.scheduleProjectSave(updated);
     if (reRender) {
       this.render();
+    } else {
+      this.refreshMcpHeaderStatusInPlace();
     }
   }
 
@@ -1472,6 +1660,7 @@ export class OpenPrompterApp {
     this.prompterContentEl = null;
     this.prompterGuideEl = null;
     this.prompterScrollerEl = null;
+    this.mcpStatusMountEl = null;
 
     const proj = this.getActiveProject();
     const concreteMode = this.resolveConcreteLayoutMode(proj.teleprompter.layoutMode);
@@ -1566,6 +1755,115 @@ export class OpenPrompterApp {
     );
   }
 
+  private buildMcpStatusClusterChildren(): Array<HTMLElement | false | null> {
+    const connState = this.mcpBridge.getConnectionState();
+    if (connState === "inactive") {
+      return [];
+    }
+
+    const hasConflict = [...this.pendingRemoteDecisions.values()].some(
+      (d) => d.reason === "conflict"
+    );
+    const hasPendingSync =
+      this.dirtyBaseRevisionByProject.size > 0 || this.saveDebounceTimer !== null;
+
+    let badgeClass = "pill success";
+    let badgeText = t(this.locale, "mcpConnectedBadge");
+    let badgeState = "connected";
+
+    if (hasConflict) {
+      badgeClass = "pill danger";
+      badgeText = t(this.locale, "mcpConflictBadge");
+      badgeState = "conflict";
+    } else if (connState === "connected") {
+      if (hasPendingSync) {
+        badgeClass = "pill warning";
+        badgeText = t(this.locale, "mcpPendingSyncBadge");
+        badgeState = "pending_sync";
+      } else {
+        badgeClass = "pill success";
+        badgeText = t(this.locale, "mcpConnectedBadge");
+        badgeState = "connected";
+      }
+    } else if (connState === "reconnecting") {
+      badgeClass = "pill warning";
+      badgeText = t(this.locale, "mcpReconnectingBadge");
+      badgeState = "reconnecting";
+    } else {
+      badgeClass = "pill warning";
+      badgeText = t(this.locale, "mcpDisconnectedBadge");
+      badgeState = "disconnected";
+    }
+
+    const showCompanionPendingPill =
+      !hasConflict &&
+      hasPendingSync &&
+      (connState === "reconnecting" || connState === "disconnected");
+
+    const hasCreds = this.mcpBridge.hasCredentials();
+
+    return [
+      h("span", {
+        className: badgeClass,
+        text: badgeText,
+        dataset: {
+          testid: "mcp-sync-badge",
+          mcpState: badgeState
+        }
+      }),
+      showCompanionPendingPill &&
+        h("span", {
+          className: "pill accent",
+          text: t(this.locale, "mcpPendingSyncBadge"),
+          dataset: {
+            testid: "mcp-pending-sync-badge",
+            mcpState: "pending_sync"
+          }
+        }),
+      (connState === "reconnecting" || connState === "disconnected") &&
+        h("button", {
+          className: "btn sm ghost",
+          attrs: { type: "button" },
+          dataset: { testid: "mcp-reconnect-btn" },
+          text: hasCreds ? t(this.locale, "mcpReconnectBtn") : t(this.locale, "mcpPairBtn"),
+          on: {
+            click: async () => {
+              if (this.mcpBridge.hasCredentials()) {
+                await this.mcpBridge.reconnectNow();
+                return;
+              }
+              const raw = window.prompt(t(this.locale, "mcpPairPrompt"));
+              if (!raw) return;
+              const ok = await this.mcpBridge.pairWithCodeOrUrl(raw);
+              if (!ok) {
+                this.showToast(t(this.locale, "mcpPairFailedToast"));
+              }
+            }
+          }
+        }),
+      (connState === "connected" || (connState === "reconnecting" && hasCreds)) &&
+        h("button", {
+          className: "btn sm ghost",
+          attrs: { type: "button" },
+          dataset: { testid: "mcp-revoke-btn" },
+          text: t(this.locale, "mcpDisconnectRevokeBtn"),
+          on: {
+            click: () => {
+              void this.mcpBridge.disconnectAndRevokeSession();
+            }
+          }
+        })
+    ];
+  }
+
+  private refreshMcpHeaderStatusInPlace(): void {
+    if (!this.mcpStatusMountEl?.isConnected) return;
+    const children = this.buildMcpStatusClusterChildren().filter((n): n is HTMLElement =>
+      Boolean(n)
+    );
+    this.mcpStatusMountEl.replaceChildren(...children);
+  }
+
   private renderTopBar(proj: Project): HTMLElement {
     const backend = this.storage.getBackendKind();
     const storageText =
@@ -1597,12 +1895,15 @@ export class OpenPrompterApp {
           text: storageText,
           dataset: { testid: "storage-badge" }
         }),
-        this.mcpBridge.isConnected() &&
-          h("span", {
-            className: "pill success",
-            text: t(this.locale, "mcpConnectedBadge"),
-            dataset: { testid: "mcp-sync-badge" }
-          }),
+        (() => {
+          const mount = h(
+            "span",
+            { className: "mcp-status-cluster" },
+            ...this.buildMcpStatusClusterChildren()
+          );
+          this.mcpStatusMountEl = mount;
+          return mount;
+        })(),
         hasUnsavedTake &&
           h("span", {
             className: "pill warning",
