@@ -43,7 +43,7 @@ Cumpliendo la regla de veracidad basada en evidencia (`AGENTS.md`), se diferenci
 | **VS Code (GitHub Copilot Agent Mode)** | `integrations/vscode/mcp.json` | **Documentada / Pendiente de prueba interactiva** | Binario detectado en el equipo, esquema `servers` (`type: "stdio"`) oficial preparado; pendiente de prueba manual interactiva. |
 | **Claude Code** | `integrations/claude-code/.mcp.json` | **Documentada / Pendiente de pruebas** | CLI `claude` no instalado en la máquina de desarrollo actual; configuración oficial preparada. |
 | **Claude Desktop** | `integrations/claude-desktop/claude_desktop_config.json` | **Documentada / Pendiente de pruebas** | Configuración oficial preparada; pendiente de validación manual en cliente de escritorio. |
-| **OpenAI Codex CLI** | `integrations/codex/config.toml` | **Documentada / Pendiente de pruebas** | CLI `codex` no instalado en la máquina de desarrollo actual; bloque TOML `[mcp_servers.openprompter]` oficial preparado. |
+| **OpenAI Codex (Desktop App + CLI)** | `integrations/codex/config.toml` (`~/.codex/config.toml` + `~/.codex/skills/openprompter`) | **Configurada y verificada en CLI / Líder-Proxy (en prueba manual interactiva)** | Detectada app `OpenAI.Codex v26.1201.5006.0` + `codex-cli 0.174.0-alpha.17`; registrada en `~/.codex/config.toml` (`codex mcp get openprompter` → `enabled: true`) sin alterar servidores previos, Skill vinculada por Junction y convivencia simultánea Líder/Proxy con Antigravity en `127.0.0.1:43110` comprobada; lista para validación interactiva de usuario en Codex. |
 | **Clientes remotos / Cloud sin acceso local** | N/A (`127.0.0.1` exclusivo) | **No compatible con MCP local (compatible vía Skill / JSON / Markdown)** | Por diseño de seguridad local-first el servidor no expone puertos a Internet; estos asistentes usan `skills/openprompter/SKILL.md` para generar archivos importables en `openprompter.html`. |
 
 ---
@@ -58,7 +58,7 @@ Cumpliendo la regla de veracidad basada en evidencia (`AGENTS.md`), se diferenci
 
 | Plataforma / Navegador | Motor probado | Proyectos, Bloques, `UX-003` e Import/Export | Sincronización MCP `127.0.0.1` y Frontera Humana | Modo Solo Teleprompter y `file://` Offline (`0` red / `0` MCP) | Captura Multimedia, `BUG-001`, Diagnóstico y Recuperación | Limitaciones pendientes de hardware físico |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| **Google Chrome (Escritorio)** | Binario real (`channel: "chrome"`) | **Verificado (PASS)** | **Verificado (PASS)** | **Verificado (PASS)** | **Verificado (PASS)** | Validado manualmente en notebook Windows por Vinicio (`BUG-001`, `UX-001`, `UX-002`). |
+| **Google Chrome (Escritorio)** | Binario real (`channel: "chrome"`) | **Verificado (PASS)** | **Verificado (PASS)** | **Verificado (PASS)** | **Verificado (PASS)** | Validado manualmente en notebook Windows por Vinicio (`BUG-001`, `UX-001`, `UX-002`, `UX-003`, `BUG-002` y bloqueo MCP en grabación activa). |
 | **Microsoft Edge (Escritorio)** | Binario real (`channel: "msedge"`) | **Verificado (PASS)** | **Verificado (PASS)** | **Verificado (PASS)** | **Verificado (PASS)** | Automatizado sobre binario real de Edge con stream simulado. |
 | **Mozilla Firefox (Escritorio)** | Gecko (`Playwright Firefox 162`) | **Verificado (PASS)** | **Verificado (PASS)** | **Verificado (PASS)** | **Parcial (Errores verificados; `MediaRecorder` omitido en CI)** | Requiere prueba manual con cámara/micrófono físico en Firefox. |
 | **Safari (macOS)** | WebKit (`Playwright WebKit 27.2`) | **Verificado (PASS)** | **Verificado (PASS)** | **Verificado (PASS)** | **Parcial (Degradación verificada; `MediaRecorder` omitido en CI)** | Requiere validación manual en un Mac físico antes de lanzamiento público. |
@@ -67,7 +67,19 @@ Cumpliendo la regla de veracidad basada en evidencia (`AGENTS.md`), se diferenci
 
 ---
 
-## 4. Decisiones Vigentes y Pendientes para Siguientes Fases
+## 4. Registro de Aceptación Manual de Fase 2
+
+| Hito / Prueba de Aceptación | Estado | Evidencia verificable |
+| :--- | :--- | :--- |
+| **Demostración real extremo a extremo desde Google Antigravity** (`Presentación de OpenPrompter`, `proj-b7f393f8-f55`, `Notebook`, `9:16` `1080p` `30 FPS`, lectura compacta y `UX-003`) | **Aprobado manualmente** | Creado exclusivamente por MCP sin activar cámara/micrófono automáticamente (`state: "idle"`). |
+| **Sincronización en vivo MCP → Navegador sin recargar** (inserción del 5.º bloque `blk-b260fa50-50a`) | **Aprobado manualmente** | Aparición inmediata del 5.º bloque y duración `01:46` en la pestaña abierta en `127.0.0.1:43110`. |
+| **`BUG-002` — Persistencia de sesiones revocables y sincronización Navegador → MCP tras reconexión** | **Validado y Cerrado** | Edición manual en navegador (*«Construyamos juntos.»*, rev. `2026-12-21T19:12:26.291Z`) preservada sin pérdida y leída vía MCP (`bridgeConnected: true`, `hasUnsyncedLocalEdits: false`). |
+| **Protección del guion hablado durante grabación activa con cámara física** (`1280×720` @ `30 FPS`, `elapsedSeconds: 26`) | **Aprobado manualmente** | Intento de `update_script` sobre `blk-51f9a92f-3f4` rechazado con `[CONFLICT]` por el servidor MCP; texto en pantalla y revisión `2026-12-21T19:12:26.291Z` confirmados 100 % intactos. |
+| **Integración y convivencia simultánea con OpenAI Codex** (`OpenAI.Codex v26.1201.5006.0` + `codex-cli 0.174.0-alpha.17`) | **Preparada para validación interactiva** | Registrada en `~/.codex/config.toml` (`enabled: true`) y `~/.codex/skills/openprompter` (Junction), compartiendo almacén canónico `~/.openprompter` y puente `127.0.0.1:43110` (`role=proxy`) en paralelo con Antigravity. |
+
+---
+
+## 5. Decisiones Vigentes y Pendientes para Siguientes Fases
 
 1. **Nombre provisional conservado:** Se mantiene `OpenPrompter` y el repositorio privado `viniciorm/openprompter`; `LibreCue` continúa como candidato preferente a evaluar antes del lanzamiento público (Fase 4).
 2. **Privacidad y control humano inquebrantables:** Ninguna herramienta MCP ni mensaje WebSocket puede invocar `getUserMedia` ni iniciar `MediaRecorder`; toda activación multimedia exige gesto físico directo (`event.isTrusted === true`) del usuario en el navegador.
