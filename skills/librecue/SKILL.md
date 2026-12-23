@@ -9,7 +9,7 @@ license: MIT
 compatibility: Portable Agent Skill (agentskills.io). Works standalone in any AI assistant or paired with the LibreCue MCP server (100% compatible with openprompter.project.v1).
 metadata:
   author: viniciorm
-  version: "0.2.1"
+  version: "0.2.2"
 ---
 
 # LibreCue Agent Skill

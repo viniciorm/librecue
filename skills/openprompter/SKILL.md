@@ -9,7 +9,7 @@ license: MIT
 compatibility: Portable Agent Skill (agentskills.io). Compatibility alias for LibreCue (skills/librecue/SKILL.md). Works standalone or paired with the LibreCue MCP server.
 metadata:
   author: viniciorm
-  version: "0.2.1"
+  version: "0.2.2"
 ---
 
 # LibreCue (formerly OpenPrompter) Agent Skill — Compatibility Alias

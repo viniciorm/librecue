@@ -1,11 +1,12 @@
 # Estado del Proyecto — LibreCue
 
-- **Última actualización:** 2026-12-21
-- **Fase actual:** **Public Beta `v0.2.1` (LibreCue) compilada, saneada y verificada en `main`** — Identidad definitiva **LibreCue** (*"Your words. Your voice. Your freedom."* / *"Tus palabras. Tu voz. Tu libertad."*), repositorio renombrado a `https://github.com/viniciorm/librecue`, artefacto autónomo `librecue.html`, compatibilidad 100 % con `openprompter.project.v1` y almacenes locales existentes (`docs/MIGRATION_FROM_OPENPROMPTER.md`), historial Git saneado con respaldo privado verificable y dirección oficial `188862495+viniciorm@users.noreply.github.com`, pendiente únicamente del cambio autorizado de visibilidad `private` → `public` y activación en vivo de GitHub Pages.
+- **Última actualización:** 2026-12-23
+- **Fase actual:** **Hotfix `v0.2.2` preparado en rama `hotfix/reading-controls` hacia `main`** — Corrección integral de `BUG-003` (control proporcional de velocidad `px/s` con botones `−`/`+`, pista ampliada, lectura dinámica `~PPM`/`~WPM` y preservación en `Automático`/Pantalla completa) y `BUG-004` (botones visibles `A−`/`A+` en HUD, cajón y configuración previa de Grabación, corrección de foco de teclado `+`/`-`, preservación de `LogicalReadingBookmark` y escalado limpio de `compact-reading`), mantendo 100 % de compatibilidad con proyectos y preferencias `v0.2.1`.
 - **Versiones y respaldos preservados:**
   - Respaldo privado íntegro pre-migración (`v0.1.0` `139B8C28...` y `v0.2.0` `CF2DC346...`) verificado fuera del repositorio público.
-  - `v0.2.1` (**LibreCue Public Beta** — `librecue.html` y `librecue-v0.2.1.html` adjuntos en Release con hash `SHA-256` verificado).
-- **Versión vigente:** `0.2.1` (Public Beta publicada en `main`)
+  - `v0.2.1` (**LibreCue Public Beta** — `librecue.html` `7A0D8AB4...`).
+  - `v0.2.2` (**Hotfix de controles de lectura** — preparado para revisión y aprobación manual antes de fusionar a `main`).
+- **Versión en rama hotfix:** `0.2.2` (`main` permanece en `0.2.1` hasta aprobación manual del PR).
 - **Visibilidad del repositorio:** Público (`https://github.com/viniciorm/librecue` · GitHub Pages: `https://viniciorm.github.io/librecue/`)
 
 ---

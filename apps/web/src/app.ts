@@ -110,6 +110,13 @@ export class OpenPrompterApp {
   private prompterContentEl: HTMLElement | null = null;
   private prompterGuideEl: HTMLElement | null = null;
   private prompterScrollerEl: HTMLElement | null = null;
+  private liveSpeedSliders: HTMLInputElement[] = [];
+  private liveSpeedBadges: HTMLElement[] = [];
+  private liveEffectiveWpmBadges: HTMLElement[] = [];
+  private liveFontSliders: HTMLInputElement[] = [];
+  private liveFontBadges: HTMLElement[] = [];
+  private liveCompactCheckboxes: HTMLInputElement[] = [];
+  private studioSampleTextEl: HTMLElement | null = null;
 
   constructor(root: HTMLElement) {
     this.root = root;
@@ -858,6 +865,22 @@ export class OpenPrompterApp {
     });
   }
 
+  private flushPendingSaves(): void {
+    if (this.saveDebounceTimer) {
+      clearTimeout(this.saveDebounceTimer);
+      this.saveDebounceTimer = null;
+      const active = this.projects.find((p) => p.id === this.activeProjectId);
+      if (active) {
+        void this.storage.saveProject(active);
+      }
+    }
+    if (this.prefsSaveDebounceTimer) {
+      clearTimeout(this.prefsSaveDebounceTimer);
+      this.prefsSaveDebounceTimer = null;
+      void this.persistAppPreferences();
+    }
+  }
+
   private isLandscapeViewport(): boolean {
     if (typeof window === "undefined") return true;
     return window.innerWidth > window.innerHeight;
@@ -1060,6 +1083,7 @@ export class OpenPrompterApp {
 
   private attachGlobalListeners(): void {
     window.addEventListener("beforeunload", (ev) => {
+      this.flushPendingSaves();
       const hasUnsavedTake = this.activeTake !== null && !this.activeTake.meta.confirmedSaved;
       if (this.recorder.isRecording() || this.countdownRemaining !== null || hasUnsavedTake) {
         ev.preventDefault();
@@ -1068,6 +1092,7 @@ export class OpenPrompterApp {
     });
 
     window.addEventListener("pagehide", () => {
+      this.flushPendingSaves();
       this.mcpBridge.destroy();
       this.prompter.destroy();
       this.recorder.destroy();
@@ -1097,8 +1122,20 @@ export class OpenPrompterApp {
             this.lastResolvedConcreteMode = nextConcrete;
             this.lastIsLandscapeViewport = nextLandscape;
             this.lastWasWideDesktopCorridor = nextWideCorridor;
-            const profile = this.getEffectiveProfileForMode(nextConcrete);
-            this.updateActiveProject((p) => this.applyProfileToProject(p, "auto", profile), false);
+            const baseProfile = this.getEffectiveProfileForMode(nextConcrete);
+            const preservedProfile: LayoutProfile = {
+              ...baseProfile,
+              fontSizePx: proj.teleprompter.fontSizePx,
+              scrollSpeedPxPerSec: proj.teleprompter.scrollSpeedPxPerSec,
+              lineHeight: proj.teleprompter.lineHeight,
+              showBlockTitles: proj.teleprompter.showBlockTitles,
+              showBlockNotes: proj.teleprompter.showBlockNotes,
+              controlsCollapsed: proj.teleprompter.recordingControlsCollapsed
+            };
+            this.updateActiveProject(
+              (p) => this.applyProfileToProject(p, "auto", preservedProfile),
+              false
+            );
           });
           return;
         }
@@ -1148,14 +1185,19 @@ export class OpenPrompterApp {
       }
 
       const target = ev.target as HTMLElement | null;
-      const isEditableTarget =
-        target &&
-        (target.tagName === "INPUT" ||
-          target.tagName === "TEXTAREA" ||
-          target.tagName === "SELECT" ||
-          target.isContentEditable);
+      const inputType =
+        target?.tagName === "INPUT" ? ((target as HTMLInputElement).type || "").toLowerCase() : "";
+      const isTextEntryTarget =
+        target !== null &&
+        (target.tagName === "TEXTAREA" ||
+          target.isContentEditable ||
+          (target.tagName === "INPUT" &&
+            !["range", "checkbox", "radio", "button"].includes(inputType)));
 
-      if (isEditableTarget) return;
+      if (isTextEntryTarget) return;
+
+      const isSelectTarget = target?.tagName === "SELECT";
+      const isRangeTarget = target?.tagName === "INPUT" && inputType === "range";
 
       if (ev.key === "?") {
         ev.preventDefault();
@@ -1170,7 +1212,7 @@ export class OpenPrompterApp {
 
       const proj = this.getActiveProject();
 
-      if (ev.code === "Space") {
+      if (ev.code === "Space" && !isSelectTarget) {
         ev.preventDefault();
         this.prompter.setSpeed(proj.teleprompter.scrollSpeedPxPerSec);
         this.prompter.toggle();
@@ -1179,25 +1221,25 @@ export class OpenPrompterApp {
         this.prompter.reset();
       } else if (ev.key === "ArrowUp" && ev.shiftKey) {
         ev.preventDefault();
-        const nextSpeed = Math.min(160, proj.teleprompter.scrollSpeedPxPerSec + 4);
+        const nextSpeed = this.stepProportionalSpeed(proj.teleprompter.scrollSpeedPxPerSec, 1);
         this.applyLiveTeleprompterPrefs({ scrollSpeedPxPerSec: nextSpeed });
       } else if (ev.key === "ArrowDown" && ev.shiftKey) {
         ev.preventDefault();
-        const nextSpeed = Math.max(4, proj.teleprompter.scrollSpeedPxPerSec - 4);
+        const nextSpeed = this.stepProportionalSpeed(proj.teleprompter.scrollSpeedPxPerSec, -1);
         this.applyLiveTeleprompterPrefs({ scrollSpeedPxPerSec: nextSpeed });
-      } else if (ev.key === "ArrowUp") {
+      } else if (ev.key === "ArrowUp" && !isSelectTarget && !isRangeTarget) {
         ev.preventDefault();
         this.prompter.nudgeBy(-64);
-      } else if (ev.key === "ArrowDown") {
+      } else if (ev.key === "ArrowDown" && !isSelectTarget && !isRangeTarget) {
         ev.preventDefault();
         this.prompter.nudgeBy(64);
-      } else if (ev.key === "+" || ev.key === "=") {
+      } else if (ev.key === "+" || ev.key === "=" || ev.code === "NumpadAdd") {
         ev.preventDefault();
-        const nextFont = Math.min(84, proj.teleprompter.fontSizePx + 2);
+        const nextFont = this.stepFontSize(proj.teleprompter.fontSizePx, 1);
         this.applyLiveTeleprompterPrefs({ fontSizePx: nextFont });
-      } else if (ev.key === "-") {
+      } else if (ev.key === "-" || ev.key === "_" || ev.code === "NumpadSubtract") {
         ev.preventDefault();
-        const nextFont = Math.max(18, proj.teleprompter.fontSizePx - 2);
+        const nextFont = this.stepFontSize(proj.teleprompter.fontSizePx, -1);
         this.applyLiveTeleprompterPrefs({ fontSizePx: nextFont });
       } else if (ev.key === "m" || ev.key === "M") {
         ev.preventDefault();
@@ -1276,9 +1318,121 @@ export class OpenPrompterApp {
     return `padding: ${prefs.verticalOffsetPx}px ${sidePad} 0 ${sidePad};`;
   }
 
+  private stepProportionalSpeed(currentPxPerSec: number, direction: -1 | 1): number {
+    const delta = Math.max(1, Math.round(currentPxPerSec * 0.15));
+    return Math.max(4, Math.min(160, Math.round(currentPxPerSec + direction * delta)));
+  }
+
+  private stepFontSize(currentPx: number, direction: -1 | 1): number {
+    return Math.max(18, Math.min(84, Math.round(currentPx + direction * 2)));
+  }
+
+  private estimateEffectiveWpmForProject(proj: Project): number {
+    const prefs = proj.teleprompter;
+    const blocksToRead = prefs.continuousBlocks
+      ? proj.script.blocks
+      : [this.getSelectedBlock(proj)].filter((b): b is NonNullable<typeof b> => Boolean(b));
+
+    let totalWords = 0;
+    for (const blk of blocksToRead) {
+      for (const p of blk.paragraphs) {
+        const words = p.trim().split(/\s+/).filter(Boolean).length;
+        totalWords += words;
+      }
+    }
+
+    if (this.prompterContentEl?.isConnected && totalWords > 0) {
+      const paras = Array.from(
+        this.prompterContentEl.querySelectorAll<HTMLElement>(".prompter-paragraph:not(.muted)")
+      );
+      const first = paras[0];
+      const last = paras[paras.length - 1];
+      if (first && last) {
+        const totalHeightPx = last.offsetTop + last.offsetHeight - first.offsetTop;
+        if (totalHeightPx > 12) {
+          const wordsPerPx = totalWords / totalHeightPx;
+          return Math.max(5, Math.round(wordsPerPx * prefs.scrollSpeedPxPerSec * 60));
+        }
+      }
+    }
+
+    // Estimación geométrica cuando el escenario de lectura aún no está montado (p. ej. Configuración de Grabación)
+    const vw = typeof window !== "undefined" ? window.innerWidth : 1280;
+    const concrete = this.resolveConcreteLayoutMode(prefs.layoutMode);
+    const corridorPx =
+      concrete === "standard"
+        ? Math.max(320, Math.min(1200, vw - 84))
+        : concrete === "mobile"
+          ? Math.max(260, vw - 36)
+          : Math.max(320, vw >= 720 ? vw - 376 : vw - 32);
+
+    const colWidthPx = prefs.compactReadingMode
+      ? Math.min(Math.round(corridorPx * 0.92), Math.max(540, Math.round(prefs.fontSizePx * 13.5)))
+      : Math.max(220, Math.round(corridorPx * (prefs.readingWidthPercent / 100)));
+
+    const approxWordsPerLine = Math.max(1.4, (colWidthPx / (prefs.fontSizePx * 0.54 * 5.8)) * 0.76);
+    const lineHeightPx = Math.max(18, prefs.fontSizePx * prefs.lineHeight);
+    return Math.max(
+      5,
+      Math.round((prefs.scrollSpeedPxPerSec / lineHeightPx) * approxWordsPerLine * 60)
+    );
+  }
+
+  private formatEffectiveWpmLabel(proj: Project): string {
+    const estWpm = this.estimateEffectiveWpmForProject(proj);
+    return `~${estWpm} ${t(this.locale, "effectiveWpmSuffix")}`;
+  }
+
+  private syncAllLiveReadingControls(): void {
+    const proj = this.getActiveProject();
+    const prefs = proj.teleprompter;
+    const speedStr = String(Math.round(prefs.scrollSpeedPxPerSec));
+    const speedLabel = `${Math.round(prefs.scrollSpeedPxPerSec)} px/s`;
+    const fontStr = String(Math.round(prefs.fontSizePx));
+    const fontLabel = `${Math.round(prefs.fontSizePx)}px`;
+    const wpmLabel = this.formatEffectiveWpmLabel(proj);
+
+    for (const sl of this.liveSpeedSliders) {
+      if (sl.value !== speedStr) sl.value = speedStr;
+    }
+    for (const badge of this.liveSpeedBadges) {
+      badge.textContent = speedLabel;
+    }
+    for (const wpmBadge of this.liveEffectiveWpmBadges) {
+      wpmBadge.textContent = wpmLabel;
+    }
+    for (const fsl of this.liveFontSliders) {
+      if (fsl.value !== fontStr) fsl.value = fontStr;
+    }
+    for (const fBadge of this.liveFontBadges) {
+      fBadge.textContent = fontLabel;
+    }
+    for (const cb of this.liveCompactCheckboxes) {
+      cb.checked = prefs.compactReadingMode;
+    }
+    if (this.studioSampleTextEl) {
+      this.studioSampleTextEl.style.fontSize = `${prefs.fontSizePx}px`;
+      this.studioSampleTextEl.style.lineHeight = String(prefs.lineHeight);
+    }
+  }
+
   private applyLiveTeleprompterPrefs(
     patch: Parameters<typeof updateTeleprompterPreferences>[1]
   ): void {
+    const reflowAffectsBookmark =
+      patch.fontSizePx !== undefined ||
+      patch.lineHeight !== undefined ||
+      patch.readingWidthPercent !== undefined ||
+      patch.compactReadingMode !== undefined ||
+      patch.verticalOffsetPx !== undefined;
+
+    const prevProj = this.getActiveProject();
+    const hasMountedScroller = Boolean(this.prompterScrollerEl?.isConnected);
+    const bookmark =
+      reflowAffectsBookmark && hasMountedScroller
+        ? this.prompter.captureLogicalPosition(this.getReadingAnchorOffsetPx(prevProj))
+        : null;
+
     this.updateActiveProject((p) => updateTeleprompterPreferences(p, patch), false);
     const proj = this.getActiveProject();
     const prefs = proj.teleprompter;
@@ -1312,6 +1466,10 @@ export class OpenPrompterApp {
       this.prompterGuideEl.hidden = !prefs.showReadingGuide;
       this.prompterGuideEl.setAttribute("style", this.computeGuideStyle(prefs));
     }
+    if (bookmark && hasMountedScroller) {
+      this.prompter.restoreLogicalPosition(bookmark, this.getReadingAnchorOffsetPx(proj));
+    }
+    this.syncAllLiveReadingControls();
   }
 
   private refreshPrompterDomPreservingPosition(): void {
@@ -1663,6 +1821,13 @@ export class OpenPrompterApp {
     this.prompterGuideEl = null;
     this.prompterScrollerEl = null;
     this.mcpStatusMountEl = null;
+    this.liveSpeedSliders = [];
+    this.liveSpeedBadges = [];
+    this.liveEffectiveWpmBadges = [];
+    this.liveFontSliders = [];
+    this.liveFontBadges = [];
+    this.liveCompactCheckboxes = [];
+    this.studioSampleTextEl = null;
 
     const proj = this.getActiveProject();
     const concreteMode = this.resolveConcreteLayoutMode(proj.teleprompter.layoutMode);
@@ -1704,6 +1869,7 @@ export class OpenPrompterApp {
     );
 
     this.root.replaceChildren(shell);
+    this.syncAllLiveReadingControls();
     this.reportLiveSessionTelemetry();
   }
 
@@ -2369,7 +2535,8 @@ export class OpenPrompterApp {
                 }
               }
             }
-          })
+          }),
+          h("small", { className: "field-hint", text: t(this.locale, "wpmDurationHint") })
         )
       ),
       h(
@@ -2610,11 +2777,336 @@ export class OpenPrompterApp {
     );
   }
 
+  private buildQuickReadingHudControls(
+    prefs: TeleprompterPreferences,
+    variant: "stacked" | "inline" | "mobile-font-only"
+  ): HTMLElement {
+    const fontValueEl = h("span", {
+      className: "hud-quick-value",
+      dataset: { testid: "hud-font-value" },
+      text: `${Math.round(prefs.fontSizePx)}px`
+    });
+    this.liveFontBadges.push(fontValueEl);
+
+    const fontDecBtn = h("button", {
+      className: "stepper-btn",
+      attrs: {
+        type: "button",
+        title: t(this.locale, "fontDecAria"),
+        "aria-label": t(this.locale, "fontDecAria")
+      },
+      dataset: { testid: "hud-font-dec-btn" },
+      text: "A−",
+      on: {
+        click: () => {
+          const cur = this.getActiveProject().teleprompter.fontSizePx;
+          this.applyLiveTeleprompterPrefs({ fontSizePx: this.stepFontSize(cur, -1) });
+        }
+      }
+    });
+
+    const fontIncBtn = h("button", {
+      className: "stepper-btn",
+      attrs: {
+        type: "button",
+        title: t(this.locale, "fontIncAria"),
+        "aria-label": t(this.locale, "fontIncAria")
+      },
+      dataset: { testid: "hud-font-inc-btn" },
+      text: "A+",
+      on: {
+        click: () => {
+          const cur = this.getActiveProject().teleprompter.fontSizePx;
+          this.applyLiveTeleprompterPrefs({ fontSizePx: this.stepFontSize(cur, 1) });
+        }
+      }
+    });
+
+    if (variant === "mobile-font-only") {
+      return h(
+        "div",
+        {
+          className: "hud-quick-reading-row inline",
+          dataset: { testid: "hud-quick-reading-controls" }
+        },
+        fontDecBtn,
+        fontIncBtn
+      );
+    }
+
+    const speedValueEl = h("span", {
+      className: "hud-quick-value",
+      dataset: { testid: "hud-speed-value" },
+      text: `${Math.round(prefs.scrollSpeedPxPerSec)} px/s`
+    });
+    this.liveSpeedBadges.push(speedValueEl);
+
+    const speedDecBtn = h("button", {
+      className: "stepper-btn",
+      attrs: {
+        type: "button",
+        title: t(this.locale, "speedDecAria"),
+        "aria-label": t(this.locale, "speedDecAria")
+      },
+      dataset: { testid: "hud-speed-dec-btn" },
+      text: "−",
+      on: {
+        click: () => {
+          const cur = this.getActiveProject().teleprompter.scrollSpeedPxPerSec;
+          this.applyLiveTeleprompterPrefs({
+            scrollSpeedPxPerSec: this.stepProportionalSpeed(cur, -1)
+          });
+        }
+      }
+    });
+
+    const speedIncBtn = h("button", {
+      className: "stepper-btn",
+      attrs: {
+        type: "button",
+        title: t(this.locale, "speedIncAria"),
+        "aria-label": t(this.locale, "speedIncAria")
+      },
+      dataset: { testid: "hud-speed-inc-btn" },
+      text: "+",
+      on: {
+        click: () => {
+          const cur = this.getActiveProject().teleprompter.scrollSpeedPxPerSec;
+          this.applyLiveTeleprompterPrefs({
+            scrollSpeedPxPerSec: this.stepProportionalSpeed(cur, 1)
+          });
+        }
+      }
+    });
+
+    if (variant === "inline") {
+      return h(
+        "div",
+        {
+          className: "toolbar-row",
+          dataset: { testid: "hud-quick-reading-controls" }
+        },
+        h(
+          "div",
+          { className: "hud-quick-reading-row inline" },
+          fontDecBtn,
+          fontValueEl,
+          fontIncBtn
+        ),
+        h(
+          "div",
+          { className: "hud-quick-reading-row inline" },
+          speedDecBtn,
+          speedValueEl,
+          speedIncBtn
+        )
+      );
+    }
+
+    return h(
+      "div",
+      {
+        className: "hud-quick-reading-group",
+        dataset: { testid: "hud-quick-reading-controls" }
+      },
+      h("div", { className: "hud-quick-reading-row" }, fontDecBtn, fontValueEl, fontIncBtn),
+      h("div", { className: "hud-quick-reading-row" }, speedDecBtn, speedValueEl, speedIncBtn)
+    );
+  }
+
+  private renderStudioReadingQuickCard(proj: Project): HTMLElement {
+    const prefs = proj.teleprompter;
+    const speedBadge = h("strong", {
+      dataset: { testid: "studio-speed-value" },
+      text: `${Math.round(prefs.scrollSpeedPxPerSec)} px/s`
+    });
+    this.liveSpeedBadges.push(speedBadge);
+
+    const wpmBadge = h("span", {
+      className: "pace-subpill",
+      dataset: { testid: "studio-effective-wpm" },
+      text: this.formatEffectiveWpmLabel(proj)
+    });
+    this.liveEffectiveWpmBadges.push(wpmBadge);
+
+    const studioSpeedSlider = h("input", {
+      attrs: {
+        type: "range",
+        min: 4,
+        max: 160,
+        step: 1,
+        value: Math.round(prefs.scrollSpeedPxPerSec),
+        "aria-label": t(this.locale, "prompterSpeed")
+      },
+      dataset: { testid: "studio-speed-slider" },
+      on: {
+        input: (ev) => {
+          const v = Number((ev.target as HTMLInputElement).value);
+          this.applyLiveTeleprompterPrefs({ scrollSpeedPxPerSec: v });
+        }
+      }
+    });
+    this.liveSpeedSliders.push(studioSpeedSlider);
+
+    const fontBadge = h("strong", {
+      dataset: { testid: "studio-fontsize-value" },
+      text: `${Math.round(prefs.fontSizePx)}px`
+    });
+    this.liveFontBadges.push(fontBadge);
+
+    const studioFontSlider = h("input", {
+      attrs: {
+        type: "range",
+        min: 18,
+        max: 84,
+        step: 1,
+        value: Math.round(prefs.fontSizePx),
+        "aria-label": t(this.locale, "prompterFontSize")
+      },
+      dataset: { testid: "studio-fontsize-slider" },
+      on: {
+        input: (ev) => {
+          const v = Number((ev.target as HTMLInputElement).value);
+          this.applyLiveTeleprompterPrefs({ fontSizePx: v });
+        }
+      }
+    });
+    this.liveFontSliders.push(studioFontSlider);
+
+    const firstSpokenLine =
+      proj.script.blocks.flatMap((b) => b.paragraphs).find((p) => p.trim().length > 0) ??
+      t(this.locale, "studioReadingSampleFallback");
+
+    const sampleLineEl = h("p", {
+      className: "studio-reading-sample",
+      attrs: {
+        style: `font-size: ${prefs.fontSizePx}px; line-height: ${prefs.lineHeight};`
+      },
+      dataset: { testid: "studio-font-sample" },
+      text: firstSpokenLine
+    });
+    this.studioSampleTextEl = sampleLineEl;
+
+    return h(
+      "div",
+      { className: "studio-reading-box", dataset: { testid: "studio-reading-quick-card" } },
+      h("strong", {
+        attrs: { style: "font-size: 13px;" },
+        text: t(this.locale, "studioReadingHeading")
+      }),
+      h(
+        "div",
+        { className: "toolbar-row" },
+        h(
+          "div",
+          { className: "slider-inline" },
+          h("span", { text: t(this.locale, "prompterSpeed") }),
+          h("button", {
+            className: "stepper-btn",
+            attrs: {
+              type: "button",
+              title: t(this.locale, "speedDecAria"),
+              "aria-label": t(this.locale, "speedDecAria")
+            },
+            dataset: { testid: "studio-speed-dec-btn" },
+            text: "−",
+            on: {
+              click: () => {
+                const cur = this.getActiveProject().teleprompter.scrollSpeedPxPerSec;
+                this.applyLiveTeleprompterPrefs({
+                  scrollSpeedPxPerSec: this.stepProportionalSpeed(cur, -1)
+                });
+              }
+            }
+          }),
+          studioSpeedSlider,
+          h("button", {
+            className: "stepper-btn",
+            attrs: {
+              type: "button",
+              title: t(this.locale, "speedIncAria"),
+              "aria-label": t(this.locale, "speedIncAria")
+            },
+            dataset: { testid: "studio-speed-inc-btn" },
+            text: "+",
+            on: {
+              click: () => {
+                const cur = this.getActiveProject().teleprompter.scrollSpeedPxPerSec;
+                this.applyLiveTeleprompterPrefs({
+                  scrollSpeedPxPerSec: this.stepProportionalSpeed(cur, 1)
+                });
+              }
+            }
+          }),
+          speedBadge,
+          wpmBadge
+        ),
+        h(
+          "div",
+          { className: "slider-inline" },
+          h("span", { text: t(this.locale, "prompterFontSize") }),
+          h("button", {
+            className: "stepper-btn",
+            attrs: {
+              type: "button",
+              title: t(this.locale, "fontDecAria"),
+              "aria-label": t(this.locale, "fontDecAria")
+            },
+            dataset: { testid: "studio-font-dec-btn" },
+            text: "A−",
+            on: {
+              click: () => {
+                const cur = this.getActiveProject().teleprompter.fontSizePx;
+                this.applyLiveTeleprompterPrefs({ fontSizePx: this.stepFontSize(cur, -1) });
+              }
+            }
+          }),
+          studioFontSlider,
+          h("button", {
+            className: "stepper-btn",
+            attrs: {
+              type: "button",
+              title: t(this.locale, "fontIncAria"),
+              "aria-label": t(this.locale, "fontIncAria")
+            },
+            dataset: { testid: "studio-font-inc-btn" },
+            text: "A+",
+            on: {
+              click: () => {
+                const cur = this.getActiveProject().teleprompter.fontSizePx;
+                this.applyLiveTeleprompterPrefs({ fontSizePx: this.stepFontSize(cur, 1) });
+              }
+            }
+          }),
+          fontBadge
+        )
+      ),
+      h("div", { className: "studio-reading-sample-wrap" }, sampleLineEl)
+    );
+  }
+
   private renderTeleprompterToolbar(proj: Project, includePlayButtons: boolean): HTMLElement {
     const prefs = proj.teleprompter;
     const concrete = this.resolveConcreteLayoutMode(prefs.layoutMode);
-    const speedValueSpan = h("strong", { text: `${prefs.scrollSpeedPxPerSec}` });
-    const fontValueSpan = h("strong", { text: `${prefs.fontSizePx}px` });
+    const speedValueSpan = h("strong", {
+      dataset: { testid: "prompter-speed-value" },
+      text: `${Math.round(prefs.scrollSpeedPxPerSec)} px/s`
+    });
+    this.liveSpeedBadges.push(speedValueSpan);
+
+    const effectiveWpmSpan = h("span", {
+      className: "pace-subpill",
+      dataset: { testid: "prompter-effective-wpm" },
+      text: this.formatEffectiveWpmLabel(proj)
+    });
+    this.liveEffectiveWpmBadges.push(effectiveWpmSpan);
+
+    const fontValueSpan = h("strong", {
+      dataset: { testid: "prompter-fontsize-value" },
+      text: `${Math.round(prefs.fontSizePx)}px`
+    });
+    this.liveFontBadges.push(fontValueSpan);
+
     const lhValueSpan = h("strong", { text: prefs.lineHeight.toFixed(2) });
     const widthValueSpan = h("strong", { text: `${prefs.readingWidthPercent}%` });
     const guidePosValueSpan = h("strong", { text: `${prefs.guideTopPercent}%` });
@@ -2756,45 +3248,131 @@ export class OpenPrompterApp {
         })
       ),
       blockPickerSelect,
-      h(
-        "label",
-        { className: "slider-inline" },
-        t(this.locale, "prompterSpeed"),
-        h("input", {
+      (() => {
+        const speedSlider = h("input", {
           attrs: {
             type: "range",
             min: 4,
             max: 160,
-            value: prefs.scrollSpeedPxPerSec
+            step: 1,
+            value: Math.round(prefs.scrollSpeedPxPerSec),
+            "aria-label": t(this.locale, "prompterSpeed")
           },
           dataset: { testid: "prompter-speed-slider" },
           on: {
             input: (ev) => {
               const v = Number((ev.target as HTMLInputElement).value);
-              speedValueSpan.textContent = String(v);
               this.applyLiveTeleprompterPrefs({ scrollSpeedPxPerSec: v });
             }
           }
-        }),
-        speedValueSpan
-      ),
-      h(
-        "label",
-        { className: "slider-inline" },
-        t(this.locale, "prompterFontSize"),
-        h("input", {
-          attrs: { type: "range", min: 18, max: 84, value: prefs.fontSizePx },
+        });
+        this.liveSpeedSliders.push(speedSlider);
+
+        return h(
+          "div",
+          { className: "slider-inline" },
+          h("span", { text: t(this.locale, "prompterSpeed") }),
+          h("button", {
+            className: "stepper-btn",
+            attrs: {
+              type: "button",
+              title: t(this.locale, "speedDecAria"),
+              "aria-label": t(this.locale, "speedDecAria")
+            },
+            dataset: { testid: "prompter-speed-dec-btn" },
+            text: "−",
+            on: {
+              click: () => {
+                const cur = this.getActiveProject().teleprompter.scrollSpeedPxPerSec;
+                this.applyLiveTeleprompterPrefs({
+                  scrollSpeedPxPerSec: this.stepProportionalSpeed(cur, -1)
+                });
+              }
+            }
+          }),
+          speedSlider,
+          h("button", {
+            className: "stepper-btn",
+            attrs: {
+              type: "button",
+              title: t(this.locale, "speedIncAria"),
+              "aria-label": t(this.locale, "speedIncAria")
+            },
+            dataset: { testid: "prompter-speed-inc-btn" },
+            text: "+",
+            on: {
+              click: () => {
+                const cur = this.getActiveProject().teleprompter.scrollSpeedPxPerSec;
+                this.applyLiveTeleprompterPrefs({
+                  scrollSpeedPxPerSec: this.stepProportionalSpeed(cur, 1)
+                });
+              }
+            }
+          }),
+          speedValueSpan,
+          effectiveWpmSpan
+        );
+      })(),
+      (() => {
+        const fontSlider = h("input", {
+          attrs: {
+            type: "range",
+            min: 18,
+            max: 84,
+            step: 1,
+            value: Math.round(prefs.fontSizePx),
+            "aria-label": t(this.locale, "prompterFontSize")
+          },
           dataset: { testid: "prompter-fontsize-slider" },
           on: {
             input: (ev) => {
               const v = Number((ev.target as HTMLInputElement).value);
-              fontValueSpan.textContent = `${v}px`;
               this.applyLiveTeleprompterPrefs({ fontSizePx: v });
             }
           }
-        }),
-        fontValueSpan
-      ),
+        });
+        this.liveFontSliders.push(fontSlider);
+
+        return h(
+          "div",
+          { className: "slider-inline" },
+          h("span", { text: t(this.locale, "prompterFontSize") }),
+          h("button", {
+            className: "stepper-btn",
+            attrs: {
+              type: "button",
+              title: t(this.locale, "fontDecAria"),
+              "aria-label": t(this.locale, "fontDecAria")
+            },
+            dataset: { testid: "prompter-font-dec-btn" },
+            text: "A−",
+            on: {
+              click: () => {
+                const cur = this.getActiveProject().teleprompter.fontSizePx;
+                this.applyLiveTeleprompterPrefs({ fontSizePx: this.stepFontSize(cur, -1) });
+              }
+            }
+          }),
+          fontSlider,
+          h("button", {
+            className: "stepper-btn",
+            attrs: {
+              type: "button",
+              title: t(this.locale, "fontIncAria"),
+              "aria-label": t(this.locale, "fontIncAria")
+            },
+            dataset: { testid: "prompter-font-inc-btn" },
+            text: "A+",
+            on: {
+              click: () => {
+                const cur = this.getActiveProject().teleprompter.fontSizePx;
+                this.applyLiveTeleprompterPrefs({ fontSizePx: this.stepFontSize(cur, 1) });
+              }
+            }
+          }),
+          fontValueSpan
+        );
+      })(),
       h(
         "label",
         { className: "slider-inline" },
@@ -2834,7 +3412,12 @@ export class OpenPrompterApp {
             input: (ev) => {
               const v = Number((ev.target as HTMLInputElement).value);
               widthValueSpan.textContent = `${v}%`;
-              this.applyLiveTeleprompterPrefs({ readingWidthPercent: v });
+              const wasCompact = this.getActiveProject().teleprompter.compactReadingMode;
+              this.applyLiveTeleprompterPrefs(
+                wasCompact
+                  ? { readingWidthPercent: v, compactReadingMode: false }
+                  : { readingWidthPercent: v }
+              );
             }
           }
         }),
@@ -3000,10 +3583,8 @@ export class OpenPrompterApp {
           }),
           t(this.locale, "previewShowLabel")
         ),
-      h(
-        "label",
-        { className: "check-field" },
-        h("input", {
+      (() => {
+        const compactCheckbox = h("input", {
           attrs: { type: "checkbox", checked: prefs.compactReadingMode },
           dataset: { testid: "prompter-compact-toggle" },
           on: {
@@ -3013,9 +3594,15 @@ export class OpenPrompterApp {
               });
             }
           }
-        }),
-        t(this.locale, "prompterCompactMode")
-      ),
+        });
+        this.liveCompactCheckboxes.push(compactCheckbox);
+        return h(
+          "label",
+          { className: "check-field" },
+          compactCheckbox,
+          t(this.locale, "prompterCompactMode")
+        );
+      })(),
       h(
         "label",
         { className: "check-field" },
@@ -3442,6 +4029,7 @@ export class OpenPrompterApp {
               "div",
               { className: "blocks-stack", attrs: { style: "gap: 6px; margin: 0;" } },
               scrollBtn,
+              !inCountdown && this.buildQuickReadingHudControls(prefs, "stacked"),
               !isRecordingContext &&
                 h("button", {
                   className: "btn sm",
@@ -3508,6 +4096,7 @@ export class OpenPrompterApp {
               text: "↺",
               on: { click: () => this.prompter.reset() }
             }),
+          !inCountdown && this.buildQuickReadingHudControls(prefs, "mobile-font-only"),
           previewToggleBtn,
           !inCountdown && dockToggleBtn,
           isRecordingContext && stopOrBackBtn
@@ -3606,6 +4195,7 @@ export class OpenPrompterApp {
             on: { click: () => void this.toggleFullscreen() }
           })
         ),
+        !inCountdown && this.buildQuickReadingHudControls(prefs, "stacked"),
         concrete === "hardware" &&
           h("button", {
             className: "btn sm ghost",
@@ -4060,6 +4650,7 @@ export class OpenPrompterApp {
                 t(this.locale, "cameraMirrorLabel")
               )
             ),
+          this.renderStudioReadingQuickCard(proj),
           h(
             "label",
             { className: "check-field" },
@@ -4382,6 +4973,7 @@ export class OpenPrompterApp {
         h(
           "div",
           { className: "toolbar-row" },
+          !inCountdown && this.buildQuickReadingHudControls(proj.teleprompter, "inline"),
           this.buildLayoutModeSelectNode(proj.teleprompter.layoutMode, "live-layout-select"),
           h("button", {
             className: "btn sm ghost",

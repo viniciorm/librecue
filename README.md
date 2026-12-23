@@ -1,4 +1,4 @@
-# LibreCue — Public Beta `v0.2.1`
+# LibreCue — Public Beta `v0.2.2`
 
 > **Your words. Your voice. Your freedom.**  
 > **Tus palabras. Tu voz. Tu libertad.**
@@ -9,12 +9,12 @@ Teleprompter moderno, gratuito, **local-first** y **open source (MIT)** con estu
 
 - **Landing pública (ES / EN):** `https://viniciorm.github.io/librecue/`
 - **Abrir teleprompter web:** `https://viniciorm.github.io/librecue/app/`
-- **Descargar HTML autónomo (`v0.2.1` Offline):** [`librecue.html`](https://github.com/viniciorm/librecue/releases/download/v0.2.1/librecue.html)
-- **Releases y hashes SHA-256 verificados:** [`Releases (v0.2.1 Public Beta)`](https://github.com/viniciorm/librecue/releases)
+- **Descargar HTML autónomo (`v0.2.2` Offline):** [`librecue.html`](https://github.com/viniciorm/librecue/releases/download/v0.2.2/librecue.html)
+- **Releases y hashes SHA-256 verificados:** [`Releases (v0.2.2 Public Beta)`](https://github.com/viniciorm/librecue/releases)
 - **Migración desde OpenPrompter (`v0.1.0` / `v0.2.0`):** [`docs/MIGRATION_FROM_OPENPROMPTER.md`](./docs/MIGRATION_FROM_OPENPROMPTER.md) *(100 % retrocompatible con `openprompter.project.v1`, proyectos locales y sesiones MCP)*.
 
 > **Gratuito y respetuoso con el usuario:** Sin registro, sin publicidad, sin telemetría y sin dependencias obligatorias de IA.  
-> **Estabilidad de la Public Beta:** La rama `main` mantiene estable la versión pública `v0.2.1` mientras las capacidades de la **Fase 3** (grabación de pantalla, cámara flotante, teleprompter flotante para demos y subtítulos SRT/VTT guiados por lectura) se desarrollan en una rama independiente.
+> **Estabilidad de la Public Beta:** La rama `main` mantiene estable la versión pública `v0.2.2` mientras las capacidades de la **Fase 3** (grabación de pantalla, cámara flotante, teleprompter flotante para demos y subtítulos SRT/VTT guiados por lectura) se desarrollan en una rama independiente.
 
 ---
 

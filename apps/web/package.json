@@ -1,6 +1,6 @@
 {
   "name": "@openprompter/web",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "private": true,
   "description": "LibreCue web application and standalone single-file HTML (librecue.html) builder.",
   "license": "MIT",

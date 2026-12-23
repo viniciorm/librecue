@@ -1,6 +1,6 @@
 {
   "name": "@openprompter/mcp-server",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "private": true,
   "description": "Model Context Protocol (MCP) server and local loopback state bridge for LibreCue (compatible with OpenPrompter stores).",
   "license": "MIT",
