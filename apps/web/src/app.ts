@@ -45,6 +45,10 @@ import {
   updateTeleprompterPreferences
 } from "@openprompter/core";
 import { h } from "./dom.js";
+import {
+  type FloatingPrompterStateSnapshot,
+  FloatingTeleprompterController
+} from "./floating-teleprompter.js";
 import { buildSuggestedAiPrompt, t } from "./i18n.js";
 import { McpBridgeClient } from "./mcp-bridge-client.js";
 import { type MediaDeviceOption, RecorderEngine, RecorderEngineError } from "./recorder-engine.js";
@@ -65,6 +69,7 @@ export class OpenPrompterApp {
   private readonly root: HTMLElement;
   private readonly storage = new LocalStorageEngine();
   private readonly prompter: TeleprompterEngine;
+  private readonly floatingPrompter: FloatingTeleprompterController;
   private readonly recorder: RecorderEngine;
   private readonly mcpBridge: McpBridgeClient;
 
@@ -170,11 +175,56 @@ export class OpenPrompterApp {
               : t(this.locale, "prompterStart");
           }
         }
+        this.floatingPrompter.syncScrollingButton(scrolling, this.locale);
       },
       onWakeLockChange: (active) => {
         if (this.wakeLockPillEl) {
           this.wakeLockPillEl.hidden = !active;
         }
+      }
+    });
+
+    this.floatingPrompter = new FloatingTeleprompterController(this.prompter, {
+      getMainScroller: () => this.prompterScrollerEl,
+      getReadingAnchorOffsetPx: (proj) => this.getReadingAnchorOffsetPx(proj),
+      onToggleScroll: () => {
+        this.prompter.setSpeed(this.getActiveProject().teleprompter.scrollSpeedPxPerSec);
+        this.prompter.toggle();
+      },
+      onResetScroll: () => {
+        this.prompter.reset();
+      },
+      onStepSpeed: (dir) => {
+        const cur = this.getActiveProject().teleprompter.scrollSpeedPxPerSec;
+        this.applyLiveTeleprompterPrefs({
+          scrollSpeedPxPerSec: this.stepProportionalSpeed(cur, dir)
+        });
+      },
+      onStepFontSize: (dir) => {
+        const cur = this.getActiveProject().teleprompter.fontSizePx;
+        this.applyLiveTeleprompterPrefs({ fontSizePx: this.stepFontSize(cur, dir) });
+      },
+      onNudgeScroll: (deltaPx) => {
+        this.prompter.nudgeBy(deltaPx);
+      },
+      onStartRecording: (ev) => {
+        this.handleStartRecordingButton(ev);
+      },
+      onStopRecording: () => {
+        if (this.recorder.isRecording()) {
+          this.recorder.stopRecording();
+        }
+      },
+      onCancelCountdown: () => {
+        if (this.countdownRemaining !== null) {
+          this.cancelCountdown();
+        }
+      },
+      onBlockedPopup: () => {
+        this.showToast(t(this.locale, "floatingPrompterBlockedToast"));
+      },
+      onOpenStateChanged: () => {
+        this.rerenderPreservingReadingState();
       }
     });
 
@@ -200,6 +250,8 @@ export class OpenPrompterApp {
           this.countdownRemaining === null
         ) {
           this.render();
+        } else if (this.floatingPrompter.isOpen()) {
+          this.floatingPrompter.syncState(this.buildFloatingPrompterSnapshot());
         }
       },
       onMicLevel: (pct) => {
@@ -1553,6 +1605,7 @@ export class OpenPrompterApp {
 
     window.addEventListener("pagehide", () => {
       this.flushPendingSaves();
+      this.floatingPrompter.close();
       this.mcpBridge.destroy();
       this.prompter.destroy();
       this.recorder.destroy();
@@ -1878,6 +1931,9 @@ export class OpenPrompterApp {
       this.studioSampleTextEl.style.fontSize = `${prefs.fontSizePx}px`;
       this.studioSampleTextEl.style.lineHeight = String(prefs.lineHeight);
     }
+    if (this.floatingPrompter.isOpen()) {
+      this.floatingPrompter.syncState(this.buildFloatingPrompterSnapshot());
+    }
   }
 
   private applyLiveTeleprompterPrefs(
@@ -1938,6 +1994,9 @@ export class OpenPrompterApp {
   }
 
   private refreshPrompterDomPreservingPosition(): void {
+    if (this.floatingPrompter.isOpen()) {
+      this.floatingPrompter.syncState(this.buildFloatingPrompterSnapshot());
+    }
     if (!this.prompterContentEl) return;
     const proj = this.getActiveProject();
     const anchor = this.getReadingAnchorOffsetPx(proj);
@@ -2346,11 +2405,77 @@ export class OpenPrompterApp {
     return `${mm}:${ss}`;
   }
 
+  private buildFloatingPrompterSnapshot(): FloatingPrompterStateSnapshot {
+    return {
+      project: this.getActiveProject(),
+      selectedBlockId: this.selectedBlockId,
+      locale: this.locale,
+      isStudioRehearsal: this.isStudioRehearsal,
+      isRecording: this.recorder.isRecording(),
+      countdownRemaining: this.countdownRemaining,
+      isDevicesReady: this.recorder.isDevicesReady(),
+      clockText: this.formatRecordingClock(),
+      diagnostics: this.diagnostics
+    };
+  }
+
+  private buildFloatingPrompterToggleButton(compact = false): HTMLButtonElement {
+    const isOpen = this.floatingPrompter.isOpen();
+    const fullLabel = isOpen
+      ? t(this.locale, "closeFloatingPrompterBtn")
+      : t(this.locale, "openFloatingPrompterBtn");
+    return h("button", {
+      className: isOpen ? "btn sm primary" : "btn sm ghost",
+      attrs: {
+        type: "button",
+        title: fullLabel,
+        "aria-label": fullLabel,
+        "aria-pressed": isOpen ? "true" : "false"
+      },
+      dataset: { testid: "toggle-floating-prompter-btn" },
+      text: compact ? (isOpen ? "✕⧉" : "⧉") : fullLabel,
+      on: {
+        click: (ev) => {
+          void this.floatingPrompter.toggle(ev, this.buildFloatingPrompterSnapshot());
+        }
+      }
+    });
+  }
+
+  private renderScreenPrompterCaptureNotice(cfg: Project["recordingConfig"]): HTMLElement | null {
+    if (!isScreenCaptureMode(cfg.mode)) return null;
+    const surface = this.diagnostics?.actualSensor?.displaySurface;
+    if (surface === "window" || surface === "browser") {
+      return h(
+        "div",
+        {
+          className: "banner",
+          attrs: { role: "status" },
+          dataset: { testid: "window-capture-pip-safe-note" }
+        },
+        h("span", { text: t(this.locale, "windowCapturePipSafeNote") })
+      );
+    }
+    return h(
+      "div",
+      {
+        className: "banner warning",
+        attrs: { role: "status" },
+        dataset: { testid: "monitor-capture-pip-warning" }
+      },
+      h("span", { text: t(this.locale, "monitorCapturePipWarning") })
+    );
+  }
+
   private startRecordingClock(): void {
     this.stopRecordingClock();
     this.recordingClockInterval = setInterval(() => {
+      const formatted = this.formatRecordingClock();
       if (this.clockTextEl) {
-        this.clockTextEl.textContent = this.formatRecordingClock();
+        this.clockTextEl.textContent = formatted;
+      }
+      if (this.floatingPrompter.isOpen()) {
+        this.floatingPrompter.updateClockOnly(formatted);
       }
       this.reportLiveSessionTelemetry();
     }, 250);
@@ -3309,6 +3434,7 @@ export class OpenPrompterApp {
           text: t(this.locale, "resetModeDefaultsBtn"),
           on: { click: () => this.resetActiveLayoutModeDefaults() }
         }),
+        this.buildFloatingPrompterToggleButton(false),
         h("button", {
           className: "btn sm ghost",
           attrs: { type: "button" },
@@ -4324,7 +4450,11 @@ export class OpenPrompterApp {
     this.prompterScrollerEl = scroller;
 
     this.prompter.setSpeed(prefs.scrollSpeedPxPerSec);
-    this.prompter.attachContainer(scroller);
+    if (this.floatingPrompter.isOpen()) {
+      this.prompter.setMirrorContainer(scroller);
+    } else {
+      this.prompter.attachContainer(scroller);
+    }
 
     const guide = h(
       "div",
@@ -4674,6 +4804,7 @@ export class OpenPrompterApp {
                 }),
               previewToggleBtn,
               floatingCamQuickBtn,
+              !inCountdown && this.buildFloatingPrompterToggleButton(false),
               !inCountdown && dockToggleBtn,
               inRehearsal && this.buildRecordFromCurrentPosToggle(),
               primaryRecordOrStopBtn
@@ -4913,6 +5044,7 @@ export class OpenPrompterApp {
               text: "↺",
               on: { click: () => this.prompter.reset() }
             }),
+          !inCountdown && this.buildFloatingPrompterToggleButton(true),
           h("button", {
             className: "btn sm ghost",
             attrs: {
@@ -5025,6 +5157,26 @@ export class OpenPrompterApp {
       "div",
       { className: "blocks-stack" },
       this.renderLayoutSelectorBar(proj),
+      this.floatingPrompter.isOpen() &&
+        h(
+          "div",
+          {
+            className: "banner",
+            attrs: { role: "status" },
+            dataset: { testid: "floating-prompter-active-banner" }
+          },
+          h("span", { text: t(this.locale, "floatingActiveInMainBanner") }),
+          this.floatingPrompter.getVenue() &&
+            h("span", {
+              className: "pill accent",
+              dataset: { testid: "main-floating-venue-pill" },
+              text:
+                this.floatingPrompter.getVenue() === "document-pip"
+                  ? t(this.locale, "floatingVenueDocPip")
+                  : t(this.locale, "floatingVenuePopup")
+            })
+        ),
+      this.renderScreenPrompterCaptureNotice(cfg),
       isFileProtocol &&
         h(
           "div",
@@ -5829,6 +5981,7 @@ export class OpenPrompterApp {
           !inCountdown && this.buildQuickReadingHudControls(proj.teleprompter, "inline"),
           this.buildLayoutModeSelectNode(proj.teleprompter.layoutMode, "live-layout-select"),
           floatingCamQuickBtn,
+          !inCountdown && this.buildFloatingPrompterToggleButton(true),
           h("button", {
             className: "btn sm ghost",
             attrs: {
@@ -5878,6 +6031,7 @@ export class OpenPrompterApp {
                 })
         )
       ),
+      this.floatingPrompter.isOpen() && this.renderScreenPrompterCaptureNotice(cfg),
       stage,
       !inCountdown && bottomDock
     );

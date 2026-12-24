@@ -56,7 +56,7 @@
 
 - [x] **D1 — Grabación de pantalla (`getDisplayMedia`):** Pantalla, ventana o pestaña en modos `screen_cam`, `screen_mic` y `screen_only`, audio de sistema opcional mezclado sin retorno (`BUG-001`), diagnóstico de superficie/resolución/FPS y guardado seguro de tomas *(en validación manual conjunta; pendiente comprobación física de FPS en segundo plano)*.
 - [x] **D2 — Cámara flotante configurable:** Circular y rectangular redondeada, 4 esquinas, 3 tamaños + escala personalizada (`10 %–48 %`), márgenes configurables (`1 %–12 %`), ocultar/mostrar y mover/redimensionar en vivo sin cortar `MediaRecorder`, espejo independiente entre vista previa y grabación, persistencia, MCP y compatibilidad con `librecue.html` *(en validación manual conjunta)*.
-- [ ] **D3 — Teleprompter flotante (`Document Picture-in-Picture` / ventana compacta):** Pendiente de aprobación de `D1 + D2`.
+- [x] **D3 — Teleprompter flotante para demostraciones (`Document Picture-in-Picture` + ventana compacta alternativa):** Texto al ras del borde superior cercano a la cámara con controles inferiores (`▶/⏸`, `↺`, `−/+` velocidad, `A−/A+` tipografía, `● Grabar` / `■ Detener`), sincronización sobre el **único motor `TeleprompterEngine`** (con desplazamiento continuo aunque la pestaña principal pase a segundo plano), integración completa con `Modo ensayo` (`UX-004`), advertencia explícita cuando se captura pantalla completa (`displaySurface === "monitor"`) y funcionamiento offline en `librecue.html`.
 - [ ] **D4 — Subtítulos (`SRT` / `VTT`) guiados por lectura:** Pendiente de aprobación previa.
 - [ ] **Opcional — Biblioteca histórica local ligera de múltiples tomas.**
 

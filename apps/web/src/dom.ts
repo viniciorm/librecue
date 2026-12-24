@@ -11,15 +11,17 @@ export interface ElementProps {
 }
 
 /**
- * Constructor DOM seguro contra XSS: utiliza exclusivamente `textContent`,
+ * Constructor DOM seguro contra XSS sobre cualquier `Document` (ventana principal,
+ * Document Picture-in-Picture o ventana compacta): utiliza exclusivamente `textContent`,
  * `setAttribute` y `append` sobre nodos reales (jamás `innerHTML`).
  */
-export function h<K extends keyof HTMLElementTagNameMap>(
+export function hDoc<K extends keyof HTMLElementTagNameMap>(
+  doc: Document,
   tag: K,
   props?: ElementProps | null,
   ...children: Array<Node | string | null | undefined | false>
 ): HTMLElementTagNameMap[K] {
-  const el = document.createElement(tag);
+  const el = doc.createElement(tag);
 
   if (props) {
     if (props.className) el.className = props.className;
@@ -32,20 +34,21 @@ export function h<K extends keyof HTMLElementTagNameMap>(
         if (val === undefined || val === false) continue;
         if (val === true) {
           el.setAttribute(key, "");
-          if (key === "muted" && el instanceof HTMLMediaElement) {
-            el.defaultMuted = true;
-            el.muted = true;
+          if (key === "muted" && "defaultMuted" in el) {
+            (el as HTMLMediaElement).defaultMuted = true;
+            (el as HTMLMediaElement).muted = true;
           }
         } else {
           el.setAttribute(key, String(val));
         }
       }
-      if (el instanceof HTMLInputElement) {
+      if (tag === "input") {
+        const inp = el as HTMLInputElement;
         if (props.attrs.value !== undefined && typeof props.attrs.value !== "boolean") {
-          el.value = String(props.attrs.value);
+          inp.value = String(props.attrs.value);
         }
         if (typeof props.attrs.checked === "boolean") {
-          el.checked = props.attrs.checked;
+          inp.checked = props.attrs.checked;
         }
       }
     }
@@ -70,11 +73,19 @@ export function h<K extends keyof HTMLElementTagNameMap>(
   for (const child of children) {
     if (child === null || child === undefined || child === false) continue;
     if (typeof child === "string") {
-      el.append(document.createTextNode(child));
+      el.append(doc.createTextNode(child));
     } else {
       el.append(child);
     }
   }
 
   return el;
+}
+
+export function h<K extends keyof HTMLElementTagNameMap>(
+  tag: K,
+  props?: ElementProps | null,
+  ...children: Array<Node | string | null | undefined | false>
+): HTMLElementTagNameMap[K] {
+  return hDoc(document, tag, props, ...children);
 }

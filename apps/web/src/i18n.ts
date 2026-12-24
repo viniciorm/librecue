@@ -214,6 +214,23 @@ export const UI_STRINGS = {
     floatingCamCustomScaleLabel: "Escala personalizada (%)",
     floatingCamMarginLabel: "Margen al borde (%)",
     floatingCamResetBtn: "↺ Restaurar burbuja predeterminada",
+    // D3 — Teleprompter flotante para demostraciones
+    openFloatingPrompterBtn: "⧉ Teleprompter flotante",
+    closeFloatingPrompterBtn: "✕ Cerrar flotante",
+    floatingVenueDocPip: "Document PiP",
+    floatingVenuePopup: "Ventana compacta",
+    floatingSnapCameraTitle: "Posicionar arriba centrado cerca de la cámara",
+    floatingDocPipDragHint: "Arrastra esta ventana justo debajo de tu cámara física",
+    monitorCapturePipWarning:
+      "Aviso para demostraciones: Al capturar la pantalla completa (escritorio/monitor), el teleprompter flotante aparecerá en la grabación. Si quieres ocultarlo del video, comparte una «Ventana» o «Pestaña» específica, o mueve el teleprompter a un segundo monitor.",
+    windowCapturePipSafeNote:
+      "Capturando ventana o pestaña específica: el teleprompter flotante no se incluirá en el video grabado.",
+    floatingMonitorWarningShort:
+      "⚠ Captura de escritorio completo: esta ventana flotante puede verse en la grabación (elige Ventana/Pestaña para ocultarla).",
+    floatingPrompterBlockedToast:
+      "El navegador bloqueó la ventana flotante. Permite ventanas emergentes para LibreCue o usa el Modo Notebook.",
+    floatingActiveInMainBanner:
+      "Teleprompter flotante activo y sincronizado con el motor principal de lectura.",
     finalCompositionHeading: "Previsualización de la composición final y diagnóstico",
     autoScrollOnRecordLabel: "Iniciar teleprompter automáticamente al grabar",
     countdownLabel: "Cuenta regresiva",
@@ -500,6 +517,23 @@ export const UI_STRINGS = {
     floatingCamCustomScaleLabel: "Custom scale (%)",
     floatingCamMarginLabel: "Edge margin (%)",
     floatingCamResetBtn: "↺ Reset default bubble",
+    // D3 — Floating teleprompter for software demos
+    openFloatingPrompterBtn: "⧉ Floating teleprompter",
+    closeFloatingPrompterBtn: "✕ Close floating",
+    floatingVenueDocPip: "Document PiP",
+    floatingVenuePopup: "Compact window",
+    floatingSnapCameraTitle: "Snap top-center near camera",
+    floatingDocPipDragHint: "Drag this window right under your physical camera",
+    monitorCapturePipWarning:
+      "Demo notice: When capturing your entire screen (monitor/desktop), the floating teleprompter will appear in the recording. To keep it out of your video, share a specific Window or Browser Tab, or place it on a second monitor.",
+    windowCapturePipSafeNote:
+      "Capturing a specific window or tab: the floating teleprompter stays excluded from your recorded video.",
+    floatingMonitorWarningShort:
+      "⚠ Entire-screen capture active: this floating teleprompter may appear in your recording (share a Window/Tab to hide it).",
+    floatingPrompterBlockedToast:
+      "Your browser blocked the floating window. Allow pop-ups for LibreCue or use Notebook Mode.",
+    floatingActiveInMainBanner:
+      "Floating teleprompter active and synchronized with the main reading engine.",
     finalCompositionHeading: "Final Composition Preview & Diagnostics",
     autoScrollOnRecordLabel: "Auto-start teleprompter when recording begins",
     countdownLabel: "Countdown",
