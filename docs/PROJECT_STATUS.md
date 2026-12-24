@@ -1,7 +1,7 @@
 # Estado del Proyecto — LibreCue
 
 - **Última actualización:** 2026-12-23
-- **Fase actual:** **Hotfix `v0.2.2` preparado en rama `hotfix/reading-controls` hacia `main`** — Corrección integral de `BUG-003` (control proporcional de velocidad `px/s` con botones `−`/`+`, pista ampliada, lectura dinámica `~PPM`/`~WPM` y preservación en `Automático`/Pantalla completa) y `BUG-004` (botones visibles `A−`/`A+` en HUD, cajón y configuración previa de Grabación, corrección de foco de teclado `+`/`-`, preservación de `LogicalReadingBookmark` y escalado limpio de `compact-reading`), mantendo 100 % de compatibilidad con proyectos y preferencias `v0.2.1`.
+- **Fase actual:** **Hotfix `v0.2.2` preparado en rama `hotfix/reading-controls` hacia `main`** — Corrección integral de `BUG-003` (control proporcional de velocidad `px/s` con botones `−`/`+`, pista ampliada, lectura dinámica `~PPM`/`~WPM` y preservación en `Automático`/Pantalla completa), `BUG-004` (botones visibles `A−`/`A+` en HUD, cajón y configuración previa de Grabación, corrección de foco de teclado `+`/`-`, preservación de `LogicalReadingBookmark` y escalado limpio de `compact-reading`) e incorporación de **`UX-004` (Modo ensayo y vista previa antes de grabar con `0` llamadas a `MediaRecorder.start` durante el ensayo, botón rojo «Iniciar grabación», opción «Desde posición actual», retorno al ensayo al cancelar cuenta regresiva y liberación completa de dispositivos al salir)**, manteniendo 100 % de compatibilidad con proyectos y preferencias `v0.2.1`.
 - **Versiones y respaldos preservados:**
   - Respaldo privado íntegro pre-migración (`v0.1.0` `139B8C28...` y `v0.2.0` `CF2DC346...`) verificado fuera del repositorio público.
   - `v0.2.1` (**LibreCue Public Beta** — `librecue.html` `7A0D8AB4...`).

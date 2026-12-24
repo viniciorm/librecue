@@ -6,7 +6,13 @@ Todos los cambios relevantes de este proyecto se documentan en este archivo sigu
 
 *(Sin cambios pendientes — Fase 3 en diseño técnico, pendiente de autorización de inicio).*
 
-## [0.2.2] - 2026-12-23 (Public Beta Hotfix — Reading Speed & Typography Controls)
+## [0.2.2] - 2026-12-23 (Public Beta Hotfix — Reading Speed, Typography & Rehearsal Mode)
+
+### Added
+- **UX-004 — Modo ensayo y vista previa antes de grabar (`apps/web`):**
+  - **Separación explícita entre preparación y captura efectiva:** En la configuración de **Grabación**, el botón principal pasa a ser **«Preparar grabación» / «Prepare recording»**, abriendo la misma interfaz inmersiva de lectura (`Notebook` a `< 20 px` del borde superior, `Estándar`, `Celular`, `Escritorio` y `Teleprompter físico`) con vista previa de cámara, vúmetro de micrófono en tiempo real y distintivo claro **«MODO ENSAYO» / «REHEARSAL MODE»**, **sin iniciar cuenta regresiva, sin invocar `MediaRecorder.start()` (`0` llamadas) y sin generar fragmentos ni archivos**.
+  - **Ensayo completo con el motor único de teleprompter:** Permite iniciar/pausar desplazamiento, ajustar velocidad (`−`/`+` y deslizador) y tipografía (`A−`/`A+` y deslizador) en tiempo real, desplazarse manualmente, reiniciar al inicio (`↺`), alternar perfiles de distribución, revisar el encuadre de cámara y regresar a **«← Configuración» / «← Studio setup»** liberando limpiamente cámara, micrófono y `AudioContext`.
+  - **Inicio efectivo de grabación y retorno seguro al cancelar cuenta regresiva:** Incorpora el botón rojo **«● Iniciar grabación» / «● Start recording»** dentro de la interfaz de ensayo (reiniciando el guion al principio por defecto u ofreciendo la casilla opcional **«Desde posición actual» / «From current position»**), conservando todos los ajustes del ensayo, ejecutando la cuenta regresiva configurada y regresando al **Modo ensayo** sin cerrar la vista previa ni perder ajustes si el usuario cancela la cuenta regresiva.
 
 ### Fixed
 - **BUG-003 — Control proporcional de velocidad de desplazamiento, distinción `px/s` vs. `PPM`/`WPM` efectivos y prevención de reseteos involuntarios (`apps/web`):**

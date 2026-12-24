@@ -78,6 +78,8 @@ export class OpenPrompterApp {
   private currentRecordingTakeId: string | null = null;
 
   private activeTake: ActiveTakeSession | null = null;
+  private isStudioRehearsal = false;
+  private recordFromCurrentPosition = false;
   private showShortcutsModal = false;
   private showPasteAiModal = false;
   private toastMessage: string | null = null;
@@ -116,6 +118,7 @@ export class OpenPrompterApp {
   private liveFontSliders: HTMLInputElement[] = [];
   private liveFontBadges: HTMLElement[] = [];
   private liveCompactCheckboxes: HTMLInputElement[] = [];
+  private liveRecordFromCurrentCheckboxes: HTMLInputElement[] = [];
   private studioSampleTextEl: HTMLElement | null = null;
 
   constructor(root: HTMLElement) {
@@ -147,9 +150,13 @@ export class OpenPrompterApp {
     this.prompter = new TeleprompterEngine({
       onScrollingChange: (scrolling) => {
         if (this.scrollToggleBtnEl) {
-          this.scrollToggleBtnEl.textContent = scrolling
-            ? t(this.locale, "prompterPause")
-            : t(this.locale, "prompterStart");
+          if (this.scrollToggleBtnEl.dataset.compactIcon === "1") {
+            this.scrollToggleBtnEl.textContent = scrolling ? "⏸" : "▶";
+          } else {
+            this.scrollToggleBtnEl.textContent = scrolling
+              ? t(this.locale, "prompterPause")
+              : t(this.locale, "prompterStart");
+          }
         }
       },
       onWakeLockChange: (active) => {
@@ -164,6 +171,7 @@ export class OpenPrompterApp {
         this.devices = list;
         if (
           this.tab === "studio" &&
+          !this.isStudioRehearsal &&
           !this.recorder.isRecording() &&
           this.countdownRemaining === null
         ) {
@@ -173,7 +181,12 @@ export class OpenPrompterApp {
       onDiagnosticsChanged: (diag) => {
         this.diagnostics = diag;
         this.reportLiveSessionTelemetry();
-        if (this.tab === "studio" && !this.recorder.isRecording()) {
+        if (
+          this.tab === "studio" &&
+          !this.isStudioRehearsal &&
+          !this.recorder.isRecording() &&
+          this.countdownRemaining === null
+        ) {
           this.render();
         }
       },
@@ -190,6 +203,7 @@ export class OpenPrompterApp {
       },
       onRecordingComplete: (result) => {
         this.stopRecordingClock();
+        this.isStudioRehearsal = false;
         this.prompter.pause(false);
         this.prompter.requestRecordingWakeLock(false);
 
@@ -257,6 +271,7 @@ export class OpenPrompterApp {
       },
       onRecordingError: (err) => {
         this.stopRecordingClock();
+        this.isStudioRehearsal = false;
         this.prompter.pause(false);
         this.recorder.releaseDevices();
         this.mediaErrorMessage = this.formatMediaError(err);
@@ -364,8 +379,12 @@ export class OpenPrompterApp {
         const target = this.projects.find((p) => p.id === nav.projectId);
         if (!target) return;
         this.prompter.pause();
-        if (nav.view !== "studio" && this.recorder.isDevicesReady()) {
-          this.recorder.releaseDevices();
+        if (nav.view !== "studio") {
+          this.isStudioRehearsal = false;
+          this.prompter.requestRecordingWakeLock(false);
+          if (this.recorder.isDevicesReady()) {
+            this.recorder.releaseDevices();
+          }
         }
         this.activeProjectId = target.id;
         this.selectedBlockId =
@@ -1002,17 +1021,27 @@ export class OpenPrompterApp {
   }
 
   private rerenderPreservingReadingState(mutator?: () => void): void {
-    const inLiveReader =
+    const wasInLiveReader =
       this.tab === "prompter" ||
-      (this.tab === "studio" && (this.recorder.isRecording() || this.countdownRemaining !== null));
+      (this.tab === "studio" &&
+        (this.isStudioRehearsal ||
+          this.recorder.isRecording() ||
+          this.countdownRemaining !== null));
     const prevProj = this.getActiveProject();
     const prevAnchor = this.getReadingAnchorOffsetPx(prevProj);
-    const bookmark = inLiveReader ? this.prompter.captureLogicalPosition(prevAnchor) : null;
+    const bookmark = wasInLiveReader ? this.prompter.captureLogicalPosition(prevAnchor) : null;
 
     mutator?.();
     this.render();
 
-    if (inLiveReader && bookmark) {
+    const nowInLiveReader =
+      this.tab === "prompter" ||
+      (this.tab === "studio" &&
+        (this.isStudioRehearsal ||
+          this.recorder.isRecording() ||
+          this.countdownRemaining !== null));
+
+    if (wasInLiveReader && nowInLiveReader && bookmark) {
       const nextProj = this.getActiveProject();
       const nextAnchor = this.getReadingAnchorOffsetPx(nextProj);
       this.prompter.restoreLogicalPosition(bookmark, nextAnchor);
@@ -1055,6 +1084,13 @@ export class OpenPrompterApp {
     targetTab: WorkspaceTab = "editor"
   ): Promise<void> {
     this.prompter.pause();
+    if (targetTab !== "studio") {
+      this.isStudioRehearsal = false;
+      this.prompter.requestRecordingWakeLock(false);
+      if (this.recorder.isDevicesReady()) {
+        this.recorder.releaseDevices();
+      }
+    }
     this.activeProjectId = projectId;
     const proj = this.getActiveProject();
     this.selectedBlockId = proj.script.blocks[0]?.id ?? "";
@@ -1068,13 +1104,17 @@ export class OpenPrompterApp {
     if (this.recorder.isRecording() || this.countdownRemaining !== null) {
       return;
     }
-    if (this.tab === "prompter" && nextTab !== "prompter") {
-      this.prompter.pause();
+    if ((this.tab === "prompter" || this.isStudioRehearsal) && nextTab !== this.tab) {
+      this.prompter.pause(false);
     }
-    // Al salir de «Grabación» hacia cualquier otra vista (incluyendo Solo Teleprompter o Revisar toma),
-    // liberar siempre cámara, micrófono y AudioContext activos.
-    if (nextTab !== "studio" && this.recorder.isDevicesReady()) {
-      this.recorder.releaseDevices();
+    if (nextTab !== "studio") {
+      this.isStudioRehearsal = false;
+      this.prompter.requestRecordingWakeLock(false);
+      // Al salir de «Grabación» o del «Modo ensayo» hacia cualquier otra vista,
+      // liberar siempre cámara, micrófono y AudioContext activos.
+      if (this.recorder.isDevicesReady()) {
+        this.recorder.releaseDevices();
+      }
     }
     this.mediaErrorMessage = null;
     this.tab = nextTab;
@@ -1207,7 +1247,8 @@ export class OpenPrompterApp {
       }
 
       const inTeleprompterContext =
-        this.tab === "prompter" || (this.tab === "studio" && this.recorder.isRecording());
+        this.tab === "prompter" ||
+        (this.tab === "studio" && (this.isStudioRehearsal || this.recorder.isRecording()));
       if (!inTeleprompterContext) return;
 
       const proj = this.getActiveProject();
@@ -1410,6 +1451,9 @@ export class OpenPrompterApp {
     for (const cb of this.liveCompactCheckboxes) {
       cb.checked = prefs.compactReadingMode;
     }
+    for (const rcb of this.liveRecordFromCurrentCheckboxes) {
+      rcb.checked = this.recordFromCurrentPosition;
+    }
     if (this.studioSampleTextEl) {
       this.studioSampleTextEl.style.fontSize = `${prefs.fontSizePx}px`;
       this.studioSampleTextEl.style.lineHeight = String(prefs.lineHeight);
@@ -1456,7 +1500,8 @@ export class OpenPrompterApp {
     }
     if (this.prompterScrollerEl && concrete !== "standard") {
       const isRecordingCtx =
-        this.tab === "studio" && (this.recorder.isRecording() || this.countdownRemaining !== null);
+        this.tab === "studio" &&
+        (this.isStudioRehearsal || this.recorder.isRecording() || this.countdownRemaining !== null);
       this.prompterScrollerEl.setAttribute(
         "style",
         this.computeScrollerInlineStyle(prefs, concrete, isRecordingCtx)
@@ -1679,6 +1724,52 @@ export class OpenPrompterApp {
     }
   }
 
+  private handlePrepareRecordingButton(ev: MouseEvent): void {
+    if (!ev.isTrusted || !this.recorder.isDevicesReady()) return;
+    this.mediaErrorMessage = null;
+    this.prompter.pause(false);
+    this.prompter.reset();
+    this.isStudioRehearsal = true;
+    this.prompter.requestRecordingWakeLock(true);
+    this.render();
+  }
+
+  private exitRehearsalMode(): void {
+    this.prompter.pause(false);
+    this.prompter.requestRecordingWakeLock(false);
+    this.isStudioRehearsal = false;
+    if (this.recorder.isDevicesReady()) {
+      this.recorder.releaseDevices();
+    }
+    this.render();
+  }
+
+  private buildRecordFromCurrentPosToggle(): HTMLElement {
+    const cb = h("input", {
+      attrs: {
+        type: "checkbox",
+        checked: this.recordFromCurrentPosition
+      },
+      dataset: { testid: "record-from-current-pos-toggle" },
+      on: {
+        change: (ev) => {
+          this.recordFromCurrentPosition = (ev.target as HTMLInputElement).checked;
+          for (const other of this.liveRecordFromCurrentCheckboxes) {
+            other.checked = this.recordFromCurrentPosition;
+          }
+        }
+      }
+    }) as HTMLInputElement;
+    this.liveRecordFromCurrentCheckboxes.push(cb);
+
+    return h(
+      "label",
+      { className: "rehearsal-pos-check" },
+      cb,
+      h("span", { text: t(this.locale, "recordFromCurrentPosLabel") })
+    );
+  }
+
   private handleStartRecordingButton(ev: MouseEvent): void {
     if (!ev.isTrusted || !this.recorder.isDevicesReady()) return;
 
@@ -1688,45 +1779,82 @@ export class OpenPrompterApp {
     }
 
     const proj = this.getActiveProject();
-    this.prompter.reset();
+    this.prompter.pause(true);
+    if (!this.recordFromCurrentPosition) {
+      this.prompter.reset();
+    }
 
     if (proj.recordingConfig.countdownSeconds <= 0) {
       this.beginActualRecording(ev.isTrusted);
       return;
     }
 
-    this.countdownRemaining = proj.recordingConfig.countdownSeconds;
-    this.render();
+    this.rerenderPreservingReadingState(() => {
+      this.isStudioRehearsal = false;
+      this.countdownRemaining = proj.recordingConfig.countdownSeconds;
+    });
 
     this.countdownInterval = setInterval(() => {
       if (this.countdownRemaining === null) return;
       this.countdownRemaining -= 1;
       if (this.countdownRemaining <= 0) {
-        this.cancelCountdown(false, false);
         this.beginActualRecording(true);
       } else {
-        this.render();
+        this.rerenderPreservingReadingState();
       }
     }, 1000);
   }
 
-  private cancelCountdown(reRender = true, releaseHardware = true): void {
+  private cancelCountdown(
+    reRender = true,
+    releaseHardware = false,
+    returnToRehearsal = true
+  ): void {
     if (this.countdownInterval !== null) {
       clearInterval(this.countdownInterval);
       this.countdownInterval = null;
     }
-    this.countdownRemaining = null;
-    if (releaseHardware && this.recorder.isDevicesReady()) {
-      this.recorder.releaseDevices();
-    }
+    const shouldResumeRehearsal =
+      returnToRehearsal && !releaseHardware && this.recorder.isDevicesReady();
+    const clearMutator = () => {
+      this.countdownRemaining = null;
+      if (releaseHardware) {
+        this.isStudioRehearsal = false;
+        this.prompter.requestRecordingWakeLock(false);
+        if (this.recorder.isDevicesReady()) {
+          this.recorder.releaseDevices();
+        }
+      } else if (shouldResumeRehearsal) {
+        this.isStudioRehearsal = true;
+      }
+    };
+
     if (reRender) {
-      this.render();
+      this.rerenderPreservingReadingState(clearMutator);
+    } else {
+      clearMutator();
     }
   }
 
   private beginActualRecording(isTrustedFlow: boolean): void {
     const proj = this.getActiveProject();
     const block = this.getSelectedBlock(proj);
+    const wasInLiveReader =
+      this.tab === "studio" &&
+      (this.isStudioRehearsal || this.countdownRemaining !== null || this.recorder.isRecording());
+    const anchorOffset = this.getReadingAnchorOffsetPx(proj);
+    const bookmark =
+      wasInLiveReader && this.recordFromCurrentPosition
+        ? this.prompter.captureLogicalPosition(anchorOffset)
+        : null;
+
+    if (this.countdownInterval !== null) {
+      clearInterval(this.countdownInterval);
+      this.countdownInterval = null;
+    }
+    this.countdownRemaining = null;
+    this.isStudioRehearsal = false;
+
     try {
       const started = this.recorder.startRecording(isTrustedFlow);
       const takeId = generateId("take");
@@ -1768,6 +1896,12 @@ export class OpenPrompterApp {
       this.prompter.requestRecordingWakeLock(true);
       this.startRecordingClock();
       this.render();
+
+      if (bookmark) {
+        this.prompter.restoreLogicalPosition(bookmark, this.getReadingAnchorOffsetPx(proj));
+      } else {
+        this.prompter.reset();
+      }
 
       if (proj.recordingConfig.autoScrollOnRecord) {
         this.prompter.setSpeed(proj.teleprompter.scrollSpeedPxPerSec);
@@ -1827,11 +1961,13 @@ export class OpenPrompterApp {
     this.liveFontSliders = [];
     this.liveFontBadges = [];
     this.liveCompactCheckboxes = [];
+    this.liveRecordFromCurrentCheckboxes = [];
     this.studioSampleTextEl = null;
 
     const proj = this.getActiveProject();
     const concreteMode = this.resolveConcreteLayoutMode(proj.teleprompter.layoutMode);
-    const isBusyRecording = this.recorder.isRecording() || this.countdownRemaining !== null;
+    const isBusyRecording =
+      this.isStudioRehearsal || this.recorder.isRecording() || this.countdownRemaining !== null;
     const isImmersiveSoloPrompter = this.tab === "prompter" && concreteMode !== "standard";
     const hideGlobalHeader = isBusyRecording || isImmersiveSoloPrompter;
 
@@ -3792,6 +3928,8 @@ export class OpenPrompterApp {
     const prefs = proj.teleprompter;
     const cfg = proj.recordingConfig;
     const inCountdown = isRecordingContext && this.countdownRemaining !== null;
+    const inRehearsal =
+      isRecordingContext && this.isStudioRehearsal && !this.recorder.isRecording() && !inCountdown;
     const isLandscape = this.isLandscapeViewport();
 
     if (isRecordingContext) {
@@ -3889,9 +4027,11 @@ export class OpenPrompterApp {
           const nextCollapsed = !dockPanel.hidden;
           dockPanel.hidden = nextCollapsed;
           dockToggleBtn.setAttribute("aria-expanded", nextCollapsed ? "false" : "true");
-          dockToggleBtn.textContent = nextCollapsed
-            ? t(this.locale, "showRecordingControlsBtn")
-            : t(this.locale, "hideRecordingControlsBtn");
+          if (dockToggleBtn.dataset.compactIcon !== "1") {
+            dockToggleBtn.textContent = nextCollapsed
+              ? t(this.locale, "showRecordingControlsBtn")
+              : t(this.locale, "hideRecordingControlsBtn");
+          }
           this.applyLiveTeleprompterPrefs({ recordingControlsCollapsed: nextCollapsed });
         }
       }
@@ -3936,17 +4076,44 @@ export class OpenPrompterApp {
 
     // Distribución específica Modo Celular (vertical vs horizontal)
     if (concrete === "mobile") {
+      const compactMobileRehearsalDock = !isLandscape && inRehearsal;
+      if (compactMobileRehearsalDock && scrollBtn) {
+        scrollBtn.dataset.compactIcon = "1";
+        scrollBtn.textContent = this.prompter.isScrolling() ? "⏸" : "▶";
+        scrollBtn.setAttribute(
+          "aria-label",
+          this.prompter.isScrolling()
+            ? t(this.locale, "prompterPause")
+            : t(this.locale, "prompterStart")
+        );
+      }
+      if (compactMobileRehearsalDock) {
+        dockToggleBtn.dataset.compactIcon = "1";
+        dockToggleBtn.textContent = "⚙";
+        dockToggleBtn.setAttribute(
+          "aria-label",
+          isCollapsedInitially
+            ? t(this.locale, "showRecordingControlsBtn")
+            : t(this.locale, "hideRecordingControlsBtn")
+        );
+      }
+
       const showVideoPreview = isRecordingContext && cfg.mode !== "audio" && prefs.showPreview;
+      const previewToggleLabel = prefs.showPreview
+        ? t(this.locale, "previewHideBtn")
+        : t(this.locale, "previewShowBtn");
       const previewToggleBtn =
         isRecordingContext &&
         cfg.mode !== "audio" &&
         h("button", {
           className: "btn sm ghost",
-          attrs: { type: "button" },
+          attrs: {
+            type: "button",
+            "aria-label": previewToggleLabel,
+            title: previewToggleLabel
+          },
           dataset: { testid: "mobile-preview-toggle-btn" },
-          text: prefs.showPreview
-            ? t(this.locale, "previewHideBtn")
-            : t(this.locale, "previewShowBtn"),
+          text: compactMobileRehearsalDock ? (prefs.showPreview ? "👁" : "👁‍🗨") : previewToggleLabel,
           on: {
             click: () => {
               this.rerenderPreservingReadingState(() => {
@@ -3956,7 +4123,7 @@ export class OpenPrompterApp {
           }
         });
 
-      const stopOrBackBtn = isRecordingContext
+      const primaryRecordOrStopBtn = isRecordingContext
         ? inCountdown
           ? h("button", {
               className: "btn sm danger",
@@ -3964,13 +4131,26 @@ export class OpenPrompterApp {
               text: t(this.locale, "cancelCountdownBtn"),
               on: { click: () => this.cancelCountdown() }
             })
-          : h("button", {
-              className: "btn sm danger",
-              attrs: { type: "button" },
-              dataset: { testid: "stop-recording-btn" },
-              text: t(this.locale, "stopRecordBtn"),
-              on: { click: () => this.recorder.stopRecording() }
-            })
+          : inRehearsal
+            ? h("button", {
+                className: "btn sm danger",
+                attrs: {
+                  type: "button",
+                  "aria-label": t(this.locale, "startRecordBtn")
+                },
+                dataset: { testid: "start-recording-btn" },
+                text: isLandscape
+                  ? t(this.locale, "startRecordBtn")
+                  : t(this.locale, "startRecordShortBtn"),
+                on: { click: (ev) => this.handleStartRecordingButton(ev) }
+              })
+            : h("button", {
+                className: "btn sm danger",
+                attrs: { type: "button" },
+                dataset: { testid: "stop-recording-btn" },
+                text: t(this.locale, "stopRecordBtn"),
+                on: { click: () => this.recorder.stopRecording() }
+              })
         : h("button", {
             className: "btn sm ghost",
             attrs: { type: "button" },
@@ -4013,16 +4193,34 @@ export class OpenPrompterApp {
                   this.sharedPreviewCanvas
                 ),
               isRecordingContext &&
-                h(
-                  "div",
-                  { className: "floating-rec-mini" },
-                  h("span", { className: "rec-dot", attrs: { "aria-hidden": "true" } }),
-                  h("span", { text: "REC" }),
-                  !inCountdown && clockSpan
-                ),
+                (inRehearsal
+                  ? h(
+                      "div",
+                      {
+                        className: "floating-rehearsal-mini",
+                        dataset: { testid: "rehearsal-mode-badge" }
+                      },
+                      h("span", { className: "rehearsal-dot", attrs: { "aria-hidden": "true" } }),
+                      h("span", { text: t(this.locale, "rehearsalShortBadge") })
+                    )
+                  : h(
+                      "div",
+                      { className: "floating-rec-mini" },
+                      h("span", { className: "rec-dot", attrs: { "aria-hidden": "true" } }),
+                      h("span", { text: "REC" }),
+                      !inCountdown && clockSpan
+                    )),
               isRecordingContext &&
                 cfg.mode !== "silent" &&
                 h("div", { className: "mic-meter-track" }, micFill),
+              inRehearsal &&
+                h("button", {
+                  className: "btn sm ghost",
+                  attrs: { type: "button" },
+                  dataset: { testid: "exit-rehearsal-btn" },
+                  text: t(this.locale, "exitRehearsalBtn"),
+                  on: { click: () => this.exitRehearsalMode() }
+                }),
               this.buildLayoutModeSelectNode(prefs.layoutMode, "live-layout-select")
             ),
             h(
@@ -4030,7 +4228,7 @@ export class OpenPrompterApp {
               { className: "blocks-stack", attrs: { style: "gap: 6px; margin: 0;" } },
               scrollBtn,
               !inCountdown && this.buildQuickReadingHudControls(prefs, "stacked"),
-              !isRecordingContext &&
+              (!isRecordingContext || inRehearsal) &&
                 h("button", {
                   className: "btn sm",
                   attrs: { type: "button" },
@@ -4040,7 +4238,8 @@ export class OpenPrompterApp {
                 }),
               previewToggleBtn,
               !inCountdown && dockToggleBtn,
-              stopOrBackBtn
+              inRehearsal && this.buildRecordFromCurrentPosToggle(),
+              primaryRecordOrStopBtn
             )
           )
         );
@@ -4076,31 +4275,88 @@ export class OpenPrompterApp {
             { className: "recording-bottom-dock", dataset: { testid: "recording-bottom-dock" } },
             dockPanel
           ),
-        h(
-          "div",
-          { className: "mobile-touch-dock", dataset: { testid: "mobile-touch-dock" } },
-          isRecordingContext
-            ? h(
+        inRehearsal
+          ? h(
+              "div",
+              {
+                className: "mobile-touch-dock is-stacked",
+                dataset: { testid: "mobile-touch-dock" }
+              },
+              h(
                 "div",
-                { className: "floating-rec-mini" },
-                h("span", { className: "rec-dot", attrs: { "aria-hidden": "true" } }),
-                !inCountdown && clockSpan
+                { className: "mobile-dock-row" },
+                h("button", {
+                  className: "btn sm ghost",
+                  attrs: { type: "button" },
+                  dataset: { testid: "exit-rehearsal-btn" },
+                  text: t(this.locale, "exitRehearsalBtn"),
+                  on: { click: () => this.exitRehearsalMode() }
+                }),
+                h(
+                  "div",
+                  {
+                    className: "floating-rehearsal-mini",
+                    dataset: { testid: "rehearsal-mode-badge" }
+                  },
+                  h("span", { className: "rehearsal-dot", attrs: { "aria-hidden": "true" } }),
+                  h("span", { text: t(this.locale, "rehearsalShortBadge") })
+                ),
+                cfg.mode !== "silent" &&
+                  h(
+                    "div",
+                    {
+                      className: "mic-meter-track",
+                      attrs: { style: "width: 44px; flex: 0 0 44px;" }
+                    },
+                    micFill
+                  ),
+                this.buildRecordFromCurrentPosToggle()
+              ),
+              h(
+                "div",
+                { className: "mobile-dock-row" },
+                scrollBtn,
+                h("button", {
+                  className: "btn sm",
+                  attrs: {
+                    type: "button",
+                    "aria-label": t(this.locale, "prompterReset")
+                  },
+                  dataset: { testid: "prompter-reset-btn" },
+                  text: "↺",
+                  on: { click: () => this.prompter.reset() }
+                }),
+                this.buildQuickReadingHudControls(prefs, "mobile-font-only"),
+                previewToggleBtn,
+                dockToggleBtn,
+                primaryRecordOrStopBtn
               )
-            : stopOrBackBtn,
-          scrollBtn,
-          !isRecordingContext &&
-            h("button", {
-              className: "btn sm",
-              attrs: { type: "button" },
-              dataset: { testid: "prompter-reset-btn" },
-              text: "↺",
-              on: { click: () => this.prompter.reset() }
-            }),
-          !inCountdown && this.buildQuickReadingHudControls(prefs, "mobile-font-only"),
-          previewToggleBtn,
-          !inCountdown && dockToggleBtn,
-          isRecordingContext && stopOrBackBtn
-        )
+            )
+          : h(
+              "div",
+              { className: "mobile-touch-dock", dataset: { testid: "mobile-touch-dock" } },
+              isRecordingContext
+                ? h(
+                    "div",
+                    { className: "floating-rec-mini" },
+                    h("span", { className: "rec-dot", attrs: { "aria-hidden": "true" } }),
+                    !inCountdown && clockSpan
+                  )
+                : primaryRecordOrStopBtn,
+              scrollBtn,
+              !isRecordingContext &&
+                h("button", {
+                  className: "btn sm",
+                  attrs: { type: "button" },
+                  dataset: { testid: "prompter-reset-btn" },
+                  text: "↺",
+                  on: { click: () => this.prompter.reset() }
+                }),
+              !inCountdown && this.buildQuickReadingHudControls(prefs, "mobile-font-only"),
+              previewToggleBtn,
+              !inCountdown && dockToggleBtn,
+              isRecordingContext && primaryRecordOrStopBtn
+            )
       );
     }
 
@@ -4125,28 +4381,56 @@ export class OpenPrompterApp {
           this.sharedPreviewCanvas
         ),
       isRecordingContext
-        ? h(
-            "div",
-            { className: "floating-pill-card" },
-            h(
+        ? inRehearsal
+          ? h(
               "div",
-              { className: "floating-rec-mini" },
-              h("span", { className: "rec-dot", attrs: { "aria-hidden": "true" } }),
-              h("span", {
-                text: inCountdown
-                  ? `${this.countdownRemaining}s`
-                  : t(this.locale, "recordingActiveLabel")
-              }),
-              !inCountdown && clockSpan
-            ),
-            cfg.mode !== "silent" &&
+              { className: "floating-pill-card" },
               h(
                 "div",
-                { className: "mic-meter-track", attrs: { style: "width: 118px;" } },
-                micFill
+                {
+                  className: "floating-rehearsal-mini",
+                  dataset: { testid: "rehearsal-mode-badge" }
+                },
+                h("span", { className: "rehearsal-dot", attrs: { "aria-hidden": "true" } }),
+                h("span", { text: t(this.locale, "rehearsalModeBadge") })
               ),
-            this.wakeLockPillEl
-          )
+              cfg.mode !== "silent" &&
+                h(
+                  "div",
+                  { className: "mic-meter-track", attrs: { style: "width: 118px;" } },
+                  micFill
+                ),
+              this.wakeLockPillEl,
+              h("button", {
+                className: "btn sm ghost",
+                attrs: { type: "button" },
+                dataset: { testid: "exit-rehearsal-btn" },
+                text: t(this.locale, "exitRehearsalBtn"),
+                on: { click: () => this.exitRehearsalMode() }
+              })
+            )
+          : h(
+              "div",
+              { className: "floating-pill-card" },
+              h(
+                "div",
+                { className: "floating-rec-mini" },
+                h("span", { className: "rec-dot", attrs: { "aria-hidden": "true" } }),
+                h("span", {
+                  text: inCountdown
+                    ? `${this.countdownRemaining}s`
+                    : t(this.locale, "recordingActiveLabel")
+                }),
+                !inCountdown && clockSpan
+              ),
+              cfg.mode !== "silent" &&
+                h(
+                  "div",
+                  { className: "mic-meter-track", attrs: { style: "width: 118px;" } },
+                  micFill
+                ),
+              this.wakeLockPillEl
+            )
         : h(
             "div",
             { className: "floating-pill-card" },
@@ -4178,7 +4462,11 @@ export class OpenPrompterApp {
           !inCountdown &&
             h("button", {
               className: "btn sm",
-              attrs: { type: "button" },
+              attrs: {
+                type: "button",
+                title: t(this.locale, "prompterReset"),
+                "aria-label": t(this.locale, "prompterReset")
+              },
               dataset: { testid: "prompter-reset-btn" },
               text: "↺",
               on: { click: () => this.prompter.reset() }
@@ -4213,6 +4501,7 @@ export class OpenPrompterApp {
               }
             }
           }),
+        inRehearsal && this.buildRecordFromCurrentPosToggle(),
         isRecordingContext &&
           (inCountdown
             ? h("button", {
@@ -4221,13 +4510,21 @@ export class OpenPrompterApp {
                 text: t(this.locale, "cancelCountdownBtn"),
                 on: { click: () => this.cancelCountdown() }
               })
-            : h("button", {
-                className: "btn sm danger",
-                attrs: { type: "button" },
-                dataset: { testid: "stop-recording-btn" },
-                text: t(this.locale, "stopRecordBtn"),
-                on: { click: () => this.recorder.stopRecording() }
-              }))
+            : inRehearsal
+              ? h("button", {
+                  className: "btn sm danger rehearsal-record-cta",
+                  attrs: { type: "button" },
+                  dataset: { testid: "start-recording-btn" },
+                  text: t(this.locale, "startRecordBtn"),
+                  on: { click: (ev) => this.handleStartRecordingButton(ev) }
+                })
+              : h("button", {
+                  className: "btn sm danger",
+                  attrs: { type: "button" },
+                  dataset: { testid: "stop-recording-btn" },
+                  text: t(this.locale, "stopRecordBtn"),
+                  on: { click: () => this.recorder.stopRecording() }
+                }))
       )
     );
 
@@ -4258,7 +4555,7 @@ export class OpenPrompterApp {
   // 4 & 5. ESTUDIO DE GRABACIÓN (CONFIGURACIÓN + HUD GRABACIÓN ACTIVA)
   // -------------------------------------------------------------------------
   private renderStudioView(proj: Project): HTMLElement {
-    if (this.recorder.isRecording() || this.countdownRemaining !== null) {
+    if (this.isStudioRehearsal || this.recorder.isRecording() || this.countdownRemaining !== null) {
       return this.renderActiveRecordingHud(proj);
     }
 
@@ -4698,11 +4995,11 @@ export class OpenPrompterApp {
               on: { click: () => void this.recorder.refreshDeviceList() }
             }),
             h("button", {
-              className: "btn success",
+              className: "btn primary",
               attrs: { type: "button", disabled: !this.recorder.isDevicesReady() },
-              dataset: { testid: "start-recording-btn" },
-              text: t(this.locale, "startRecordBtn"),
-              on: { click: (ev) => this.handleStartRecordingButton(ev) }
+              dataset: { testid: "prepare-recording-btn" },
+              text: t(this.locale, "prepareRecordBtn"),
+              on: { click: (ev) => this.handlePrepareRecordingButton(ev) }
             })
           )
         ),
@@ -4837,6 +5134,7 @@ export class OpenPrompterApp {
 
     const cfg = proj.recordingConfig;
     const inCountdown = this.countdownRemaining !== null;
+    const inRehearsal = this.isStudioRehearsal && !this.recorder.isRecording() && !inCountdown;
 
     const clockSpan = h("span", {
       text: this.formatRecordingClock(),
@@ -4925,9 +5223,11 @@ export class OpenPrompterApp {
           const nextCollapsed = !dockPanel.hidden;
           dockPanel.hidden = nextCollapsed;
           dockToggleBtn.setAttribute("aria-expanded", nextCollapsed ? "false" : "true");
-          dockToggleBtn.textContent = nextCollapsed
-            ? t(this.locale, "showRecordingControlsBtn")
-            : t(this.locale, "hideRecordingControlsBtn");
+          if (dockToggleBtn.dataset.compactIcon !== "1") {
+            dockToggleBtn.textContent = nextCollapsed
+              ? t(this.locale, "showRecordingControlsBtn")
+              : t(this.locale, "hideRecordingControlsBtn");
+          }
           this.applyLiveTeleprompterPrefs({ recordingControlsCollapsed: nextCollapsed });
         }
       }
@@ -4945,7 +5245,10 @@ export class OpenPrompterApp {
       { className: "active-recording-hud", dataset: { testid: "active-recording-hud" } },
       h(
         "div",
-        { className: "hud-top-strip", dataset: { testid: "hud-top-strip" } },
+        {
+          className: inRehearsal ? "hud-top-strip is-rehearsal" : "hud-top-strip",
+          dataset: { testid: "hud-top-strip" }
+        },
         h(
           "div",
           { className: "toolbar-row" },
@@ -4955,19 +5258,34 @@ export class OpenPrompterApp {
               { className: "hud-pip-slot", dataset: { testid: "hud-pip-slot" } },
               this.sharedPreviewCanvas
             ),
-          h(
-            "div",
-            { className: "rec-badge" },
-            h("span", { className: "rec-dot", attrs: { "aria-hidden": "true" } }),
-            h("span", {
-              text: inCountdown
-                ? `${t(this.locale, "recordingInCountdown")} ${this.countdownRemaining}s`
-                : t(this.locale, "recordingActiveLabel")
-            }),
-            !inCountdown && clockSpan
-          ),
+          inRehearsal
+            ? h(
+                "div",
+                { className: "rehearsal-badge", dataset: { testid: "rehearsal-mode-badge" } },
+                h("span", { className: "rehearsal-dot", attrs: { "aria-hidden": "true" } }),
+                h("span", { text: t(this.locale, "rehearsalModeBadge") })
+              )
+            : h(
+                "div",
+                { className: "rec-badge" },
+                h("span", { className: "rec-dot", attrs: { "aria-hidden": "true" } }),
+                h("span", {
+                  text: inCountdown
+                    ? `${t(this.locale, "recordingInCountdown")} ${this.countdownRemaining}s`
+                    : t(this.locale, "recordingActiveLabel")
+                }),
+                !inCountdown && clockSpan
+              ),
           cfg.mode !== "silent" &&
             h("div", { className: "mic-meter-track", attrs: { style: "width: 90px;" } }, micFill),
+          inRehearsal &&
+            h("button", {
+              className: "btn sm ghost",
+              attrs: { type: "button" },
+              dataset: { testid: "exit-rehearsal-btn" },
+              text: t(this.locale, "exitRehearsalBtn"),
+              on: { click: () => this.exitRehearsalMode() }
+            }),
           this.wakeLockPillEl
         ),
         h(
@@ -4977,12 +5295,29 @@ export class OpenPrompterApp {
           this.buildLayoutModeSelectNode(proj.teleprompter.layoutMode, "live-layout-select"),
           h("button", {
             className: "btn sm ghost",
-            attrs: { type: "button" },
+            attrs: {
+              type: "button",
+              title: t(this.locale, "prompterFullscreen"),
+              "aria-label": t(this.locale, "prompterFullscreen")
+            },
             dataset: { testid: "fullscreen-toggle-btn" },
             text: "⛶",
             on: { click: () => void this.toggleFullscreen() }
           }),
           hudScrollBtn,
+          !inCountdown &&
+            h("button", {
+              className: "btn sm",
+              attrs: {
+                type: "button",
+                title: t(this.locale, "prompterReset"),
+                "aria-label": t(this.locale, "prompterReset")
+              },
+              dataset: { testid: "prompter-reset-btn" },
+              text: "↺",
+              on: { click: () => this.prompter.reset() }
+            }),
+          inRehearsal && this.buildRecordFromCurrentPosToggle(),
           inCountdown
             ? h("button", {
                 className: "btn danger",
@@ -4990,13 +5325,21 @@ export class OpenPrompterApp {
                 text: t(this.locale, "cancelCountdownBtn"),
                 on: { click: () => this.cancelCountdown() }
               })
-            : h("button", {
-                className: "btn danger",
-                attrs: { type: "button" },
-                dataset: { testid: "stop-recording-btn" },
-                text: t(this.locale, "stopRecordBtn"),
-                on: { click: () => this.recorder.stopRecording() }
-              })
+            : inRehearsal
+              ? h("button", {
+                  className: "btn danger",
+                  attrs: { type: "button" },
+                  dataset: { testid: "start-recording-btn" },
+                  text: t(this.locale, "startRecordBtn"),
+                  on: { click: (ev) => this.handleStartRecordingButton(ev) }
+                })
+              : h("button", {
+                  className: "btn danger",
+                  attrs: { type: "button" },
+                  dataset: { testid: "stop-recording-btn" },
+                  text: t(this.locale, "stopRecordBtn"),
+                  on: { click: () => this.recorder.stopRecording() }
+                })
         )
       ),
       stage,

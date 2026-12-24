@@ -76,11 +76,13 @@ test.describe("Hotfix v0.2.2 — BUG-003 (Proportional Scroll Speed) & BUG-004 (
     await page.getByTestId("studio-speed-dec-btn").click();
     await expect(page.getByTestId("studio-speed-value")).toHaveText("20 px/s");
 
-    // Restore 28 px/s and start active recording
+    // Restore 28 px/s and start active recording via Rehearsal Mode (UX-004)
     await page.getByTestId("studio-speed-slider").fill("28");
     await page.getByTestId("studio-speed-slider").dispatchEvent("input");
     await page.getByTestId("countdown-select").selectOption("0");
     await page.getByTestId("enable-devices-btn").click();
+    await page.getByTestId("prepare-recording-btn").click();
+    await expect(page.getByTestId("rehearsal-mode-badge")).toBeVisible();
     await page.getByTestId("start-recording-btn").click();
     await expect(page.getByTestId("active-recording-hud")).toBeVisible();
 
@@ -323,5 +325,278 @@ test.describe("Hotfix v0.2.2 — BUG-003 (Proportional Scroll Speed) & BUG-004 (
     expect(state.computedFont).toBe("36px");
     expect(state.speedLabel).toBe("24 px/s");
     expect(externalRequests).toEqual([]);
+  });
+
+  test("UX-004: separates Prepare recording (Rehearsal Mode) from Start recording with zero MediaRecorder.start calls during rehearsal, preserves adjustments, cancels countdown back to rehearsal, supports default reset & optional record-from-current-position, and releases devices cleanly", async ({
+    page
+  }, testInfo) => {
+    test.skip(
+      !testInfo.project.name.includes("chromium"),
+      "Rehearsal -> MediaRecorder acceptance suite runs on Chromium"
+    );
+    test.setTimeout(90_000);
+
+    await page.addInitScript(() => {
+      interface RehearsalProbe {
+        recorderStarts: number;
+        destinationConnections: number;
+        createdContexts: AudioContext[];
+        capturedTracks: MediaStreamTrack[];
+      }
+      const probe: RehearsalProbe = {
+        recorderStarts: 0,
+        destinationConnections: 0,
+        createdContexts: [],
+        capturedTracks: []
+      };
+      (window as unknown as { __rehearsalProbe: RehearsalProbe }).__rehearsalProbe = probe;
+
+      const origStart = MediaRecorder.prototype.start;
+      MediaRecorder.prototype.start = function (this: MediaRecorder, timeslice?: number) {
+        probe.recorderStarts += 1;
+        return origStart.call(this, timeslice);
+      };
+
+      const origConnect = AudioNode.prototype.connect;
+      AudioNode.prototype.connect = function (
+        this: AudioNode,
+        destination: unknown,
+        ...rest: unknown[]
+      ): unknown {
+        if (
+          typeof AudioDestinationNode !== "undefined" &&
+          destination instanceof AudioDestinationNode
+        ) {
+          probe.destinationConnections += 1;
+        }
+        return (origConnect as (...args: unknown[]) => unknown).apply(this, [destination, ...rest]);
+      } as typeof AudioNode.prototype.connect;
+
+      const OrigAudioCtx = window.AudioContext;
+      if (OrigAudioCtx) {
+        const WrappedAudioCtx = function (this: AudioContext, options?: AudioContextOptions) {
+          const instance = new OrigAudioCtx(options);
+          probe.createdContexts.push(instance);
+          return instance;
+        } as unknown as typeof AudioContext;
+        WrappedAudioCtx.prototype = OrigAudioCtx.prototype;
+        window.AudioContext = WrappedAudioCtx;
+      }
+
+      if (navigator.mediaDevices?.getUserMedia) {
+        const origGum = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+        navigator.mediaDevices.getUserMedia = async (constraints) => {
+          const stream = await origGum(constraints);
+          for (const tr of stream.getTracks()) {
+            probe.capturedTracks.push(tr);
+          }
+          return stream;
+        };
+      }
+    });
+
+    await page.setViewportSize({ width: 1366, height: 768 });
+    await page.goto("/");
+
+    const scriptLines = Array.from(
+      { length: 30 },
+      (_, i) =>
+        `Párrafo de ensayo número ${i + 1}: probando encuadre de cámara, vúmetro, velocidad y tamaño de letra antes de iniciar la captura efectiva.`
+    ).join("\n\n");
+    await page.getByTestId("block-textarea").first().fill(scriptLines);
+
+    // 1. Studio Setup shows "Preparar grabación" (not "Iniciar grabación") and enables it once devices are active
+    await page.getByTestId("tab-studio").click();
+    await page.getByTestId("layout-mode-select").selectOption("notebook");
+    await page.getByTestId("countdown-select").selectOption("3");
+    await page.getByTestId("quality-select").selectOption("480");
+    await expect(page.getByTestId("prepare-recording-btn")).toBeDisabled();
+    await expect(page.getByTestId("start-recording-btn")).toHaveCount(0);
+
+    // Verify EN translation toggle for Prepare recording, then return to ES
+    await page.getByTestId("locale-select").selectOption("en");
+    await expect(page.getByTestId("prepare-recording-btn")).toHaveText("Prepare recording");
+    await page.getByTestId("locale-select").selectOption("es");
+    await expect(page.getByTestId("prepare-recording-btn")).toHaveText("Preparar grabación");
+
+    // Enter & exit Rehearsal Mode #1 -> verify complete device release and zero MediaRecorder.start calls
+    await page.getByTestId("enable-devices-btn").click();
+    await expect(page.getByTestId("prepare-recording-btn")).toBeEnabled();
+    await page.getByTestId("prepare-recording-btn").click();
+
+    await expect(page.getByTestId("rehearsal-mode-badge")).toContainText("MODO ENSAYO");
+    await expect(page.getByTestId("hud-pip-slot")).toBeVisible();
+    await expect(page.getByTestId("start-recording-btn")).toBeVisible();
+    await expect(page.getByTestId("countdown-overlay")).toHaveCount(0);
+
+    // Start & pause rehearsal auto-scroll, switch profiles (Notebook -> Standard -> Mobile -> Notebook)
+    await page.getByTestId("hud-scroll-toggle-btn").click();
+    await page.waitForTimeout(450);
+    await page.getByTestId("hud-scroll-toggle-btn").click();
+    await page.getByTestId("live-layout-select").selectOption("standard");
+    await expect(page.getByTestId("rehearsal-mode-badge")).toContainText("MODO ENSAYO");
+    await page.getByTestId("live-layout-select").selectOption("notebook");
+
+    // Exit rehearsal -> verify all tracks ended, AudioContext closed, 0 MediaRecorder starts, 0 takes created
+    await page.getByTestId("exit-rehearsal-btn").click();
+    await expect(page.getByTestId("prepare-recording-btn")).toBeDisabled();
+
+    const afterFirstExit = await page.evaluate(() => {
+      const p = (
+        window as unknown as {
+          __rehearsalProbe: {
+            recorderStarts: number;
+            destinationConnections: number;
+            createdContexts: AudioContext[];
+            capturedTracks: MediaStreamTrack[];
+          };
+        }
+      ).__rehearsalProbe;
+      return {
+        recorderStarts: p.recorderStarts,
+        destinationConnections: p.destinationConnections,
+        allTracksEnded: p.capturedTracks.every((t) => t.readyState === "ended"),
+        allContextsClosed: p.createdContexts.every((c) => c.state === "closed")
+      };
+    });
+    expect(afterFirstExit).toEqual({
+      recorderStarts: 0,
+      destinationConnections: 0,
+      allTracksEnded: true,
+      allContextsClosed: true
+    });
+
+    await page.getByTestId("tab-review").click();
+    await expect(page.getByTestId("review-take-panel")).toHaveCount(0);
+
+    // 2. Rehearse #2: Adjust speed (28 -> 20 px/s) & font size (32px -> 44px), test countdown ONLY on Start recording, cancel countdown -> return to rehearsal keeping live preview & adjustments!
+    await page.getByTestId("tab-studio").click();
+    await page.getByTestId("enable-devices-btn").click();
+    await page.getByTestId("prepare-recording-btn").click();
+    await expect(page.getByTestId("rehearsal-mode-badge")).toBeVisible();
+
+    await page.getByTestId("hud-speed-dec-btn").click(); // 24
+    await page.getByTestId("hud-speed-dec-btn").click(); // 20
+    for (let i = 0; i < 6; i++) {
+      await page.getByTestId("hud-font-inc-btn").click(); // 32 -> 44px
+    }
+
+    const rehearsalVisuals = await page.evaluate(() => {
+      const p = document.querySelector<HTMLElement>(".prompter-paragraph");
+      return {
+        fontSize: p ? getComputedStyle(p).fontSize : "",
+        firstLineTop: p ? p.getBoundingClientRect().top : 999,
+        speedBadge: document.querySelector('[data-testid="hud-speed-value"]')?.textContent
+      };
+    });
+    expect(rehearsalVisuals.fontSize).toBe("44px");
+    expect(rehearsalVisuals.firstLineTop).toBeLessThan(20);
+    expect(rehearsalVisuals.speedBadge).toBe("20 px/s");
+
+    // Scroll down manually during rehearsal, keep "Desde posición actual" UNCHECKED (default)
+    await page.evaluate(() => {
+      const scroller = document.querySelector<HTMLElement>('[data-testid="prompter-scroller"]');
+      if (scroller) {
+        scroller.scrollTop = 420;
+        scroller.dispatchEvent(new Event("scroll"));
+      }
+    });
+    await expect(page.getByTestId("record-from-current-pos-toggle")).not.toBeChecked();
+
+    // Click red "Iniciar grabación" -> countdown begins; cancel countdown -> returns to Rehearsal Mode with live preview & 0 MediaRecorder starts!
+    await page.getByTestId("start-recording-btn").click();
+    await expect(page.getByTestId("countdown-overlay")).toBeVisible();
+    await page.getByTestId("cancel-countdown-btn").click();
+
+    await expect(page.getByTestId("rehearsal-mode-badge")).toBeVisible();
+    await expect(page.getByTestId("hud-pip-slot")).toBeVisible();
+    const afterCancelCountdown = await page.evaluate(() => {
+      const probe = (
+        window as unknown as {
+          __rehearsalProbe: {
+            recorderStarts: number;
+            capturedTracks: MediaStreamTrack[];
+          };
+        }
+      ).__rehearsalProbe;
+      const p = document.querySelector<HTMLElement>(".prompter-paragraph");
+      return {
+        recorderStarts: probe.recorderStarts,
+        hasLiveTracks: probe.capturedTracks.some((t) => t.readyState === "live"),
+        fontSize: p ? getComputedStyle(p).fontSize : "",
+        speedBadge: document.querySelector('[data-testid="hud-speed-value"]')?.textContent
+      };
+    });
+    expect(afterCancelCountdown).toEqual({
+      recorderStarts: 0,
+      hasLiveTracks: true,
+      fontSize: "44px",
+      speedBadge: "20 px/s"
+    });
+
+    // 3. Start effective recording with default reset-to-start -> wait for 3s countdown -> verify recording starts from top preserving 44px & 20 px/s
+    await page.evaluate(() => {
+      const scroller = document.querySelector<HTMLElement>('[data-testid="prompter-scroller"]');
+      if (scroller) {
+        scroller.scrollTop = 480;
+        scroller.dispatchEvent(new Event("scroll"));
+      }
+    });
+    await page.getByTestId("start-recording-btn").click();
+    await expect(page.getByTestId("countdown-overlay")).toBeVisible();
+    await expect(page.getByTestId("stop-recording-btn")).toBeVisible({ timeout: 5500 });
+
+    const defaultResetState = await page.evaluate(() => {
+      const scroller = document.querySelector<HTMLElement>('[data-testid="prompter-scroller"]');
+      const p = document.querySelector<HTMLElement>(".prompter-paragraph");
+      const probe = (window as unknown as { __rehearsalProbe: { recorderStarts: number } })
+        .__rehearsalProbe;
+      return {
+        scrollTopAtStart: scroller ? scroller.scrollTop : 999,
+        fontSize: p ? getComputedStyle(p).fontSize : "",
+        speedBadge: document.querySelector('[data-testid="hud-speed-value"]')?.textContent,
+        recorderStarts: probe.recorderStarts
+      };
+    });
+    expect(defaultResetState.scrollTopAtStart).toBeLessThan(70);
+    expect(defaultResetState.fontSize).toBe("44px");
+    expect(defaultResetState.speedBadge).toBe("20 px/s");
+    expect(defaultResetState.recorderStarts).toBe(1);
+
+    await page.waitForTimeout(700);
+    await page.getByTestId("stop-recording-btn").click();
+    await expect(page.getByTestId("review-take-panel")).toBeVisible();
+    await page.getByTestId("confirm-take-saved-btn").click();
+
+    // 4. Optional "Desde posición actual" toggle: rehearse down to ~520px, check toggle, start recording with 3s countdown -> verify recording starts from rehearsed position!
+    await page.getByTestId("tab-studio").click();
+    await page.getByTestId("enable-devices-btn").click();
+    await page.getByTestId("prepare-recording-btn").click();
+    await expect(page.getByTestId("rehearsal-mode-badge")).toBeVisible();
+
+    const targetRehearsedScroll = await page.evaluate(() => {
+      const scroller = document.querySelector<HTMLElement>('[data-testid="prompter-scroller"]');
+      const p12 = document.querySelectorAll<HTMLElement>(".prompter-paragraph")[11];
+      if (!scroller || !p12) return 0;
+      scroller.scrollTop = p12.offsetTop;
+      scroller.dispatchEvent(new Event("scroll"));
+      return scroller.scrollTop;
+    });
+    expect(targetRehearsedScroll).toBeGreaterThan(350);
+
+    await page.getByTestId("record-from-current-pos-toggle").check();
+    await page.getByTestId("start-recording-btn").click();
+    await expect(page.getByTestId("countdown-overlay")).toBeVisible();
+    await expect(page.getByTestId("stop-recording-btn")).toBeVisible({ timeout: 5500 });
+
+    const fromCurrentPosState = await page.evaluate(() => {
+      const scroller = document.querySelector<HTMLElement>('[data-testid="prompter-scroller"]');
+      return scroller ? scroller.scrollTop : 0;
+    });
+    expect(fromCurrentPosState).toBeGreaterThan(targetRehearsedScroll - 60);
+
+    await page.waitForTimeout(700);
+    await page.getByTestId("stop-recording-btn").click();
+    await expect(page.getByTestId("review-take-panel")).toBeVisible();
   });
 });

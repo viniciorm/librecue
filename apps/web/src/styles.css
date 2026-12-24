@@ -825,6 +825,10 @@ label.check-field {
   flex-shrink: 0;
 }
 
+.hud-top-strip.is-rehearsal {
+  border-color: rgba(56, 189, 248, 0.55);
+}
+
 /* Barra inferior plegable superpuesta (evita cualquier salto vertical en el texto) */
 .recording-bottom-dock {
   position: absolute;
@@ -888,6 +892,64 @@ label.check-field {
   border-radius: 50%;
   background: #ef4444;
   animation: pulse-rec 1.1s infinite;
+}
+
+.rehearsal-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: #38bdf8;
+  background: rgba(56, 189, 248, 0.14);
+  border: 1px solid rgba(56, 189, 248, 0.45);
+  border-radius: 999px;
+  padding: 4px 10px;
+  font-weight: 700;
+  font-size: 13px;
+  letter-spacing: 0.03em;
+}
+
+.rehearsal-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #38bdf8;
+  box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.25);
+  flex-shrink: 0;
+}
+
+.floating-rehearsal-mini {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #38bdf8;
+  letter-spacing: 0.03em;
+}
+
+.rehearsal-pos-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  color: var(--text-muted);
+  cursor: pointer;
+  user-select: none;
+  line-height: 1.2;
+}
+
+.rehearsal-pos-check input[type="checkbox"] {
+  width: 14px;
+  height: 14px;
+  margin: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.rehearsal-record-cta {
+  width: 100%;
+  justify-content: center;
 }
 
 @keyframes pulse-rec {
@@ -1109,6 +1171,40 @@ label.check-field {
 .mobile-touch-dock .btn {
   min-height: 44px;
   padding: 8px 12px;
+}
+
+.mobile-touch-dock.is-stacked {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  padding: 7px 9px;
+}
+
+.mobile-touch-dock.is-stacked .btn {
+  min-height: 36px;
+  padding: 5px 8px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.mobile-touch-dock.is-stacked .quick-hud-btn {
+  min-width: 30px;
+  height: 36px;
+  padding: 0 6px;
+  font-size: 12px;
+}
+
+.mobile-touch-dock.is-stacked .rehearsal-pos-check {
+  font-size: 11px;
+  gap: 4px;
+}
+
+.mobile-dock-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  flex-wrap: nowrap;
 }
 
 .mobile-floating-preview {
