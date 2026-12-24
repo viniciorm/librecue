@@ -599,17 +599,19 @@
         <figure class="showcase">
           <img
             src="./screenshots/01-notebook-continuous-reading.png"
-            alt="LibreCue Notebook Mode camera-flush continuous reading"
+            alt="LibreCue Notebook Rehearsal Mode camera-flush continuous reading"
             loading="eager"
           />
           <figcaption class="showcase-caption">
             <span data-es>
-              <strong>Modo Notebook (UX-002 + UX-003):</strong> primera línea hablada a menos de 20 px del borde
-              superior, lectura continua sin pausas por títulos/notas y vista previa flotante sin audio en parlantes.
+              <strong>Modo Ensayo en distribución Notebook (UX-002 + UX-003 + UX-004):</strong> ensaya al ras de la
+              cámara (&lt; 20 px) con vista previa, vúmetro, controles rápidos <code>A−/A+</code> y velocidad
+              proporcional sin generar archivos antes de pulsar <strong>● Iniciar grabación</strong>.
             </span>
             <span data-en>
-              <strong>Notebook Mode (UX-002 + UX-003):</strong> first spoken line within 20 px of the top edge,
-              continuous reading without title/note gaps, and muted floating camera preview.
+              <strong>Rehearsal Mode in Notebook Layout (UX-002 + UX-003 + UX-004):</strong> rehearse flush with your
+              camera (&lt; 20 px) with live preview, mic meter, quick <code>A−/A+</code> and proportional speed controls
+              with zero recorded files until you click <strong>● Start recording</strong>.
             </span>
           </figcaption>
         </figure>
@@ -657,12 +659,12 @@
             </h3>
             <p>
               <span data-es>
-                Descarga <a href="./librecue.html" download="librecue.html"><code>librecue.html</code></a> (~267 KB):
+                Descarga <a href="./librecue.html" download="librecue.html"><code>librecue.html</code></a> (~290 KB):
                 un único archivo sin CDNs ni conexiones automáticas de red que puedes ejecutar sin Internet con doble
                 clic.
               </span>
               <span data-en>
-                Download <a href="./librecue.html" download="librecue.html"><code>librecue.html</code></a> (~267 KB):
+                Download <a href="./librecue.html" download="librecue.html"><code>librecue.html</code></a> (~290 KB):
                 a single file with zero CDNs and zero automatic network calls that runs offline via double-click.
               </span>
             </p>
@@ -704,17 +706,36 @@
           <figure class="shot-card">
             <img
               src="./screenshots/02-studio-mcp-diagnostics.png"
-              alt="LibreCue Recording Studio and sensor diagnostics"
+              alt="LibreCue Recording Studio, rehearsal preparation and sensor diagnostics"
               loading="lazy"
             />
             <figcaption>
               <span data-es>
-                <strong>Estudio de grabación:</strong> formatos 16:9, 9:16, 1:1 y personalizado, vúmetro sin retorno a
-                parlantes y diagnóstico transparente (Solicitado vs. Sensor físico vs. Salida).
+                <strong>Estudio y preparación de ensayo:</strong> ajustes rápidos de velocidad proporcional y tamaño de
+                letra con muestra en vivo, botón <em>Preparar grabación</em> y diagnóstico transparente del sensor.
               </span>
               <span data-en>
-                <strong>Recording Studio:</strong> 16:9, 9:16, 1:1 &amp; custom aspect ratios, zero-feedback mic meter,
-                and honest Requested vs. Actual Sensor vs. Output diagnostics.
+                <strong>Recording Studio &amp; rehearsal setup:</strong> quick proportional speed and font size controls
+                with live preview, <em>Prepare recording</em> workflow, and honest sensor diagnostics.
+              </span>
+            </figcaption>
+          </figure>
+
+          <figure class="shot-card">
+            <img
+              src="./screenshots/05-notebook-active-recording.png"
+              alt="LibreCue active recording HUD with live typography and speed controls"
+              loading="lazy"
+            />
+            <figcaption>
+              <span data-es>
+                <strong>Grabación activa sin saltos:</strong> cronómetro en vivo, controles directos
+                <code>A−/A+</code> y <code>−/+</code> sin interrumpir <code>MediaRecorder</code> y cajón inferior
+                plegable.
+              </span>
+              <span data-en>
+                <strong>Jump-free active recording:</strong> live recording timer, direct <code>A−/A+</code> and
+                <code>−/+</code> controls without interrupting <code>MediaRecorder</code>, and collapsible reading dock.
               </span>
             </figcaption>
           </figure>
@@ -746,12 +767,12 @@
         </h2>
         <p class="section-intro">
           <span data-es>
-            Durante la Public Beta <code>v0.2.1</code>, el servidor MCP de LibreCue se compila y ejecuta localmente
+            Durante la Public Beta <code>v0.2.2</code>, el servidor MCP de LibreCue se compila y ejecuta localmente
             desde el repositorio (Node.js &ge; 22.12 y <code>pnpm</code> &ge; 10), sincronizando en tiempo real con el
             navegador en <code>127.0.0.1:43110</code> e impidiendo modificar el guion durante una grabación activa.
           </span>
           <span data-en>
-            During Public Beta <code>v0.2.1</code>, the LibreCue MCP server builds and runs locally from source
+            During Public Beta <code>v0.2.2</code>, the LibreCue MCP server builds and runs locally from source
             (Node.js &ge; 22.12 and <code>pnpm</code> &ge; 10), syncing live with your browser on
             <code>127.0.0.1:43110</code> while locking spoken text during active recordings.
           </span>
@@ -845,8 +866,8 @@ pnpm install &amp;&amp; pnpm run build</code></pre>
                   <span data-en>Platform / Integration</span>
                 </th>
                 <th>
-                  <span data-es>Estado en v0.2.1 Beta</span>
-                  <span data-en>v0.2.1 Beta Status</span>
+                  <span data-es>Estado en v0.2.2 Beta</span>
+                  <span data-en>v0.2.2 Beta Status</span>
                 </th>
                 <th>
                   <span data-es>Alcance comprobado</span>
@@ -916,8 +937,8 @@ pnpm install &amp;&amp; pnpm run build</code></pre>
 
         <div class="card">
           <h3>
-            <span data-es>Limitaciones conocidas de la Beta v0.2.1</span>
-            <span data-en>Known v0.2.1 Beta limitations</span>
+            <span data-es>Limitaciones conocidas de la Beta v0.2.2</span>
+            <span data-en>Known v0.2.2 Beta limitations</span>
           </h3>
           <ul class="clean-list">
             <li>
@@ -925,8 +946,8 @@ pnpm install &amp;&amp; pnpm run build</code></pre>
               <span data-en><strong>Browser <code>file://</code> restrictions:</strong> strict browser modes or mobile file viewers (<code>content://</code> / Safari) may restrict camera permissions or <code>IndexedDB</code> on local files; use the hosted HTTPS Web app or JSON export when needed.</span>
             </li>
             <li>
-              <span data-es><strong>Toma activa reciente:</strong> la versión <code>v0.2.1</code> conserva y recupera la toma activa/reciente para descarga inmediata (WebM / MP4 según soporte nativo del navegador); la biblioteca local multi-toma, grabación de pantalla, cámara flotante y subtítulos SRT/VTT forman parte de la Fase 3.</span>
-              <span data-en><strong>Single active take storage:</strong> <code>v0.2.1</code> preserves and recovers the active/most recent take for download (native browser WebM / MP4); multi-take library, screen recording, floating camera, and SRT/VTT captions are in Phase 3.</span>
+              <span data-es><strong>Toma activa reciente:</strong> la versión <code>v0.2.2</code> conserva y recupera la toma activa/reciente para descarga inmediata (WebM / MP4 según soporte nativo del navegador); la biblioteca local multi-toma, grabación de pantalla, cámara flotante, teleprompter flotante y subtítulos SRT/VTT forman parte de la Fase 3.</span>
+              <span data-en><strong>Single active take storage:</strong> <code>v0.2.2</code> preserves and recovers the active/most recent take for download (native browser WebM / MP4); multi-take library, screen recording, floating camera, floating teleprompter, and SRT/VTT captions are in Phase 3.</span>
             </li>
             <li>
               <span data-es><strong>Distribución MCP desde código fuente:</strong> los paquetes npm aún no se han publicado en el registro público mientras se recoge retroalimentación de la Public Beta.</span>

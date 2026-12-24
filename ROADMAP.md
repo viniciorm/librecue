@@ -6,8 +6,8 @@
 | :---: | :--- | :--- | :--- |
 | **Fase 0** | Diagnóstico y fundaciones | **Completada** | Auditoría del HTML base, investigación de nombre, arquitectura unificada, CI y repositorio privado. |
 | **Fase 1** | Teleprompter genérico + `openprompter.html` | **Completada (`v0.1.0` en `main`)** | Proyectos y bloques dinámicos, motor de teleprompter y grabación transparente, modos adaptativos (`UX-002`), ES/EN y HTML autónomo funcional. |
-| **Fase 2** | Integración MCP real + Agent Skill + `UX-003` + Identidad LibreCue | **Completada (`v0.2.1` Public Beta en `main`)** | Servidor MCP oficial (`stdio` + puente `127.0.0.1` con sesiones revocables), lectura continua (`UX-003`), adopción de identidad definitiva **LibreCue (`librecue.html`)** con retrocompatibilidad 100 % `openprompter.project.v1` e interoperabilidad verificada en Antigravity y Codex. |
-| **Fase 3** | Grabación de pantalla, cámara/teleprompter flotante y subtítulos | **Alcance aprobado** (rama independiente `feat/phase-3-*`, tras publicar Beta) | Grabación de pantalla, cámara flotante configurable (burbuja circular mediana inferior derecha por defecto), teleprompter flotante para demos (con aviso en captura de escritorio completo), subtítulos SRT/VTT guiados por lectura (no presentados como ASR acústico) y biblioteca local ligera de tomas. |
+| **Fase 2** | Integración MCP real + Agent Skill + `UX-003` + Identidad LibreCue + `v0.2.2` | **Completada (`v0.2.2` Public Beta en `main`)** | Servidor MCP oficial (`stdio` + puente `127.0.0.1` con sesiones revocables), lectura continua (`UX-003`), controles proporcionales de velocidad/tipografía (`BUG-003`/`BUG-004`), modo ensayo antes de grabar (`UX-004`), identidad definitiva **LibreCue (`librecue.html`)** con retrocompatibilidad 100 % `openprompter.project.v1` e interoperabilidad verificada en Antigravity y Codex. |
+| **Fase 3** | Grabación de pantalla, cámara/teleprompter flotante y subtítulos | **En progreso** (rama independiente `feat/phase-3-screen-pip-captions`, manteniendo `main` estable en `v0.2.2`) | Grabación de pantalla, cámara flotante configurable (burbuja circular mediana inferior derecha por defecto), teleprompter flotante para demos (con aviso en captura de escritorio completo), subtítulos SRT/VTT guiados por lectura (no presentados como ASR acústico) y biblioteca local ligera de tomas. |
 | **Fase 4** | Lanzamiento estable `v1.0.0` (GA) | Planificada tras Public Beta y Fase 3 | Validación comunitaria en dispositivos físicos móviles/macOS y clientes MCP restantes, publicación en npm y release `v1.0.0`. |
 
 ---
@@ -41,17 +41,18 @@
 
 ---
 
-### Fase 2 — Integración MCP, Agent Skills y UX-003 *(Completada y aprobada — `v0.2.0` en `main`)*
+### Fase 2 & Public Beta (`v0.2.0` → `v0.2.2`) — Integración MCP, Agent Skills, UX-003 y Modo Ensayo UX-004 *(Completada y publicada en `main`)*
 
 - [x] **UX-003 — Lectura continua sin interrupciones:** Opciones independientes para mostrar/ocultar títulos de bloques y notas escénicas (ocultos por defecto con `0 px` de espacio vertical), cambio en vivo preservando posición lógica y exclusión en estimación de duración.
-- [x] **P2.1 — Almacén local canónico (`~/.openprompter/`) compatible con `openprompter.project.v1` y Puente Loopback (`127.0.0.1`) con escrituras atómicas, concurrencia optimista (`expectedUpdatedAt`) y resolución explícita de conflictos sin sobrescrituras silenciosas (`ADR-016`).**
+- [x] **P2.1 — Almacén local canónico (`~/.librecue/` con compatibilidad automática `~/.openprompter/`) compatible con `openprompter.project.v1` y Puente Loopback (`127.0.0.1`) con escrituras atómicas, concurrencia optimista (`expectedUpdatedAt`) y resolución explícita de conflictos sin sobrescrituras silenciosas (`ADR-016`).**
 - [x] **P2.2 — Implementación de las 17 herramientas MCP con `@modelcontextprotocol/server` v2.6 conectadas al estado vivo de la aplicación web, operativas con el navegador cerrado y con bloqueo del texto hablado durante grabaciones activas.**
 - [x] **P2.3 — Transporte `stdio` limpio, coordinador multi-cliente Líder/Proxy, `ws-minimal.ts` RFC 6455 endurecido (`ADR-015`) y credenciales de sesión revocables persistentes entre reinicios del servidor MCP (`BUG-002` / `ADR-017`).**
-- [x] **P2.4 — Agent Skill `v0.2.0` portable, configuraciones para 6 clientes e interoperabilidad real verificada entre Google Antigravity, OpenAI Codex y navegador.**
+- [x] **P2.4 — Agent Skill portable (`skills/librecue/SKILL.md`), configuraciones para 6 clientes e interoperabilidad real verificada entre Google Antigravity, OpenAI Codex y navegador.**
+- [x] **Public Beta `v0.2.1` & `v0.2.2` (`BUG-003`, `BUG-004`, `UX-004`):** Identidad definitiva LibreCue (`librecue.html`), landing pública bilingüe en GitHub Pages, controles proporcionales de velocidad (`px/s` + `~PPM`/`~WPM`), controles tipográficos visibles (`A−`/`A+`) y **Modo ensayo antes de grabar (`UX-004`)**.
 
 ---
 
-### Fase 3 — Funcionalidades avanzadas *(En evaluación técnica — sin iniciar implementación)*
+### Fase 3 — Funcionalidades avanzadas *(En desarrollo en rama independiente `feat/phase-3-screen-pip-captions`)*
 
 - Grabación de pantalla (`getDisplayMedia`) y composición opcional de cámara flotante.
 - Teleprompter flotante (`Document Picture-in-Picture` / ventana acoplable) durante demostraciones de software.
@@ -60,10 +61,10 @@
 
 ---
 
-### Fase 4 — Requisitos Previos al Lanzamiento Público (`v1.0.0`)
+### Fase 4 — Requisitos Previos al Lanzamiento Estable (`v1.0.0` GA)
 
 - [ ] Pruebas reales con **Claude Code**, **Claude Desktop**, **Cursor** y **VS Code**.
 - [ ] Validación manual en dispositivos físicos **Android**, **iOS** y **macOS**.
 - [ ] Revisión independiente de seguridad del servidor MCP y puente loopback.
 - [ ] Confirmación visual final de `UX-003` durante una grabación completa de extremo a extremo.
-- [ ] Definición del nombre definitivo del producto (`OpenPrompter` vs. `LibreCue`), despliegue web público, paquete npm MCP y apertura del repositorio.
+- [ ] Publicación de paquetes en npm y primera release estable `v1.0.0`.

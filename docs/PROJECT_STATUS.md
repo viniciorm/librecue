@@ -1,12 +1,12 @@
 # Estado del Proyecto — LibreCue
 
 - **Última actualización:** 2026-12-23
-- **Fase actual:** **Hotfix `v0.2.2` preparado en rama `hotfix/reading-controls` hacia `main`** — Corrección integral de `BUG-003` (control proporcional de velocidad `px/s` con botones `−`/`+`, pista ampliada, lectura dinámica `~PPM`/`~WPM` y preservación en `Automático`/Pantalla completa), `BUG-004` (botones visibles `A−`/`A+` en HUD, cajón y configuración previa de Grabación, corrección de foco de teclado `+`/`-`, preservación de `LogicalReadingBookmark` y escalado limpio de `compact-reading`) e incorporación de **`UX-004` (Modo ensayo y vista previa antes de grabar con `0` llamadas a `MediaRecorder.start` durante el ensayo, botón rojo «Iniciar grabación», opción «Desde posición actual», retorno al ensayo al cancelar cuenta regresiva y liberación completa de dispositivos al salir)**, manteniendo 100 % de compatibilidad con proyectos y preferencias `v0.2.1`.
+- **Fase actual:** **Public Beta `v0.2.2` aprobada y publicada en `main`** — Incluye `BUG-003` (control proporcional de velocidad `px/s` con botones `−`/`+`, pista ampliada, lectura dinámica `~PPM`/`~WPM` y preservación en `Automático`/Pantalla completa), `BUG-004` (botones visibles `A−`/`A+` en HUD, cajón y configuración previa de Grabación, corrección de foco de teclado `+`/`-`, preservación de `LogicalReadingBookmark` y escalado limpio de `compact-reading`) y **`UX-004` (Modo ensayo y vista previa antes de grabar con `0` llamadas a `MediaRecorder.start` durante el ensayo, botón rojo «Iniciar grabación», opción «Desde posición actual», retorno al ensayo al cancelar cuenta regresiva y liberación completa de dispositivos al salir)**, manteniendo 100 % de compatibilidad con proyectos y preferencias `v0.2.1`.
 - **Versiones y respaldos preservados:**
   - Respaldo privado íntegro pre-migración (`v0.1.0` `139B8C28...` y `v0.2.0` `CF2DC346...`) verificado fuera del repositorio público.
-  - `v0.2.1` (**LibreCue Public Beta** — `librecue.html` `7A0D8AB4...`).
-  - `v0.2.2` (**Hotfix de controles de lectura** — preparado para revisión y aprobación manual antes de fusionar a `main`).
-- **Versión en rama hotfix:** `0.2.2` (`main` permanece en `0.2.1` hasta aprobación manual del PR).
+  - `v0.2.1` (**LibreCue Public Beta inicial** — `librecue.html` `7A0D8AB4...`, preservado en GitHub Releases).
+  - `v0.2.2` (**LibreCue Public Beta actualizada** — aprobada manualmente por Vinicio con `BUG-003`, `BUG-004` y `UX-004`).
+- **Versión pública en `main`:** `0.2.2` (el desarrollo de **Fase 3** continúa en la rama independiente `feat/phase-3-screen-pip-captions`).
 - **Visibilidad del repositorio:** Público (`https://github.com/viniciorm/librecue` · GitHub Pages: `https://viniciorm.github.io/librecue/`)
 
 ---
@@ -29,8 +29,9 @@
 | **Servidor MCP `@openprompter/mcp-server` (`stdio`)** con 17 herramientas validadas por Zod v4 (`inputSchema` + `outputSchema`), bloqueo de modificaciones del guion durante grabaciones activas y almacén canónico atómico `~/.openprompter/projects/*.json` | Fase 2 | **Verificado** | `ADR-014`, `ADR-016`, `packages/mcp-server/src/server.ts`, `packages/mcp-server/src/store.ts` y `packages/mcp-server/test/mcp-server.test.ts` |
 | **Puente loopback `127.0.0.1` con sesiones revocables persistentes (`BUG-002`) y `ws-minimal.ts` RFC 6455 endurecido** (`bridge.secret` restringido en servidor + `sessions.json` con hashes `SHA-256` + `#pairCode` y `wsTicket` de un solo uso, reconexión automática tras reinicios MCP sin recargar ni cortar `MediaRecorder`, cola offline *fast-forward*, 5 estados UI y resolución explícita de conflictos) | Fase 2 | **Verificado** | `ADR-015`, `ADR-016`, `ADR-017`, `packages/mcp-server/src/auth.ts`, `packages/mcp-server/src/bridge.ts`, `apps/web/src/app.ts` y `tests/e2e/phase2.spec.ts` |
 | **Agent Skill portable (`skills/openprompter/SKILL.md`)** + configuraciones para 6 clientes + **Demostraciones reales extremo a extremo en Google Antigravity y OpenAI Codex** | Fase 2 | **Verificado en Antigravity y Codex** | `.agents/skills.json`, `~/.codex/skills/openprompter`, `integrations/`, proyecto real `proj-b7f393f8-f55` (*«Presentación de OpenPrompter»*) sincronizado simultáneamente entre Antigravity, Codex y navegador (`connectedBrowserClients: 1`) |
-| Archivo único autónomo `openprompter.html` (`~247 KB` / `~66.5 KB` gzip, 0 CDNs, offline `file://`, `0` conexiones automáticas al puente MCP) | Fase 1 / 2 | **Verificado** | `scripts/verify-singlefile.mjs` + pruebas Playwright `file://` verificando `0` solicitudes a `127.0.0.1` ni al exterior |
-| Biblioteca histórica multi-toma, subtítulos SRT/VTT, grabación de pantalla, PiP, control remoto móvil | Fase 3 | **Postergado** | Registrado en `ROADMAP.md` |
+| **Controles proporcionales de lectura y Modo ensayo antes de grabar (`BUG-003`, `BUG-004`, `UX-004`)** | Public Beta `v0.2.2` | **Verificado y aprobado manualmente (`v0.2.2`)** | `apps/web/src/app.ts`, `tests/e2e/hotfix-v022-reading-controls.spec.ts` (`22/22` E2E PASS, `24/24` Vitest PASS, `0` llamadas a `MediaRecorder.start` durante ensayo) |
+| Archivo único autónomo `librecue.html` (`~290 KB` / `~75 KB` gzip, 0 CDNs, offline `file://`, `0` conexiones automáticas al puente MCP) | Fase 1 / 2 / `v0.2.2` | **Verificado** | `scripts/verify-singlefile.mjs` + pruebas Playwright `file://` verificando `0` solicitudes a `127.0.0.1` ni al exterior |
+| Biblioteca histórica multi-toma, subtítulos SRT/VTT, grabación de pantalla, PiP, control remoto móvil | Fase 3 | **En desarrollo en rama `feat/phase-3-screen-pip-captions`** | Registrado en `ROADMAP.md` (`main` permanece estable en `v0.2.2`) |
 
 ---
 
