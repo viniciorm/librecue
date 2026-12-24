@@ -40,6 +40,14 @@ export function h<K extends keyof HTMLElementTagNameMap>(
           el.setAttribute(key, String(val));
         }
       }
+      if (el instanceof HTMLInputElement) {
+        if (props.attrs.value !== undefined && typeof props.attrs.value !== "boolean") {
+          el.value = String(props.attrs.value);
+        }
+        if (typeof props.attrs.checked === "boolean") {
+          el.checked = props.attrs.checked;
+        }
+      }
     }
 
     if (props.dataset) {

@@ -149,7 +149,7 @@ test.describe("Public Beta v0.2.1 — Unauthenticated Session Verification (Land
       if (testInfo.project.name.includes("chromium")) {
         await page.getByTestId("tab-studio").click();
         await page.getByTestId("enable-devices-btn").click();
-        await expect(page.getByTestId("start-recording-btn")).toBeEnabled();
+        await expect(page.getByTestId("prepare-recording-btn")).toBeEnabled();
       }
     } finally {
       await cleanContext.close();

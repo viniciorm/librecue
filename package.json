@@ -1,6 +1,6 @@
 {
   "name": "librecue-monorepo",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "private": true,
   "type": "module",
   "description": "LibreCue — Your words. Your voice. Your freedom. Local-first, open-source teleprompter with audio/video recording, standalone single-file HTML (librecue.html), and Model Context Protocol (MCP) integration.",

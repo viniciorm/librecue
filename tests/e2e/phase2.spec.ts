@@ -363,7 +363,7 @@ test.describe("Phase 2 — Live Bidirectional Sync Between Spawned MCP Server (s
       // 5. Telemetría de hardware tras autorización humana: clic físico en Activar cámara/micrófono -> get_recording_status refleja devices_ready y sensor real
       await page.getByTestId("tab-studio").click();
       await page.getByTestId("enable-devices-btn").click();
-      await expect(page.getByTestId("start-recording-btn")).toBeEnabled();
+      await expect(page.getByTestId("prepare-recording-btn")).toBeEnabled();
 
       await expect
         .poll(
@@ -393,6 +393,7 @@ test.describe("Phase 2 — Live Bidirectional Sync Between Spawned MCP Server (s
         countdownSeconds: 0
       });
       await expect(page.getByTestId("countdown-select")).toHaveValue("0");
+      await page.getByTestId("prepare-recording-btn").click();
       await page.getByTestId("start-recording-btn").click();
       await expect(page.getByTestId("stop-recording-btn")).toBeVisible();
 
@@ -566,6 +567,7 @@ test.describe("Phase 2 — Live Bidirectional Sync Between Spawned MCP Server (s
 
       // 9. Iniciar una grabación real y detener completamente el proceso MCP #1 en mitad de la grabación -> la grabación NO debe interrumpirse
       await page.getByTestId("enable-devices-btn").click();
+      await page.getByTestId("prepare-recording-btn").click();
       await page.getByTestId("start-recording-btn").click();
       await expect(page.getByTestId("stop-recording-btn")).toBeVisible();
       await page.waitForTimeout(450);

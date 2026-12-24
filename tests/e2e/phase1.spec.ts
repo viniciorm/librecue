@@ -257,7 +257,7 @@ test.describe("Phase 1 — Recording Modes, Honest Diagnostics, Denied Permissio
     await page.getByTestId("quality-select").selectOption("1080");
 
     await page.getByTestId("enable-devices-btn").click();
-    await expect(page.getByTestId("start-recording-btn")).toBeEnabled();
+    await expect(page.getByTestId("prepare-recording-btn")).toBeEnabled();
 
     // Verificar diagnóstico honesto: solicitado 1080x1920 vs sensor físico simulado
     await expect(page.getByTestId("diag-requested")).toContainText("1080 × 1920");
@@ -271,6 +271,8 @@ test.describe("Phase 1 — Recording Modes, Honest Diagnostics, Denied Permissio
       await expect(page.getByTestId("upscale-warning")).toHaveCount(0);
     }
 
+    await page.getByTestId("prepare-recording-btn").click();
+    await expect(page.getByTestId("rehearsal-mode-badge")).toBeVisible();
     await page.getByTestId("start-recording-btn").click();
     await expect(page.getByTestId("active-recording-hud")).toBeVisible();
     await page.waitForTimeout(2100);
@@ -309,6 +311,7 @@ test.describe("Phase 1 — Recording Modes, Honest Diagnostics, Denied Permissio
     await page.getByTestId("tab-studio").click();
     await page.getByTestId("capture-mode-select").selectOption("audio");
     await page.getByTestId("enable-devices-btn").click();
+    await page.getByTestId("prepare-recording-btn").click();
     await page.getByTestId("start-recording-btn").click();
     await page.waitForTimeout(1200);
     await page.getByTestId("stop-recording-btn").click();
@@ -334,6 +337,7 @@ test.describe("Phase 1 — Recording Modes, Honest Diagnostics, Denied Permissio
     await page.getByTestId("aspect-select").selectOption("16:9");
     await page.getByTestId("quality-select").selectOption("480");
     await page.getByTestId("enable-devices-btn").click();
+    await page.getByTestId("prepare-recording-btn").click();
     await page.getByTestId("start-recording-btn").click();
     await page.waitForTimeout(1200);
     await page.getByTestId("stop-recording-btn").click();
@@ -377,6 +381,7 @@ test.describe("Phase 1 — Recording Modes, Honest Diagnostics, Denied Permissio
     await page.getByTestId("countdown-select").selectOption("0");
     await page.getByTestId("quality-select").selectOption("480");
     await page.getByTestId("enable-devices-btn").click();
+    await page.getByTestId("prepare-recording-btn").click();
     await page.getByTestId("start-recording-btn").click();
 
     // Esperar a que al menos 2 fragmentos de 1s se vuelquen incrementalmente en IndexedDB
@@ -461,7 +466,7 @@ test.describe("Phase 1 — Recording Modes, Honest Diagnostics, Denied Permissio
     await page.getByTestId("countdown-select").selectOption("3");
     await page.getByTestId("quality-select").selectOption("480");
     await page.getByTestId("enable-devices-btn").click();
-    await expect(page.getByTestId("start-recording-btn")).toBeEnabled();
+    await expect(page.getByTestId("prepare-recording-btn")).toBeEnabled();
 
     // 1. Verificar que el <video> oculto de vista previa está silenciado y tiene CERO pistas de audio
     const previewState = await page
@@ -504,10 +509,14 @@ test.describe("Phase 1 — Recording Modes, Honest Diagnostics, Denied Permissio
     );
     expect(destConnsDuringPreview).toBe(0);
 
-    // 3. Verificar liberación completa de recursos al CANCELAR cuenta regresiva
+    // 3. UX-004 + BUG-001: Al cancelar cuenta regresiva regresa al Modo ensayo conservando vista previa, y al salir del ensayo libera todos los recursos
+    await page.getByTestId("prepare-recording-btn").click();
+    await expect(page.getByTestId("rehearsal-mode-badge")).toBeVisible();
     await page.getByTestId("start-recording-btn").click();
     await expect(page.getByTestId("countdown-overlay")).toBeVisible();
     await page.getByTestId("cancel-countdown-btn").click();
+    await expect(page.getByTestId("rehearsal-mode-badge")).toBeVisible();
+    await page.getByTestId("exit-rehearsal-btn").click();
 
     await expect
       .poll(async () =>
@@ -531,7 +540,8 @@ test.describe("Phase 1 — Recording Modes, Honest Diagnostics, Denied Permissio
     await page.getByTestId("countdown-select").selectOption("0");
     await page.getByTestId("aspect-select").selectOption("9:16");
     await page.getByTestId("enable-devices-btn").click();
-    await expect(page.getByTestId("start-recording-btn")).toBeEnabled();
+    await expect(page.getByTestId("prepare-recording-btn")).toBeEnabled();
+    await page.getByTestId("prepare-recording-btn").click();
     await page.getByTestId("start-recording-btn").click();
     await page.waitForTimeout(1400);
     await page.getByTestId("stop-recording-btn").click();
@@ -612,8 +622,9 @@ test.describe("Phase 1 — Recording Modes, Honest Diagnostics, Denied Permissio
     await page.getByTestId("countdown-select").selectOption("0");
     await page.getByTestId("quality-select").selectOption("480");
     await page.getByTestId("enable-devices-btn").click();
-    await expect(page.getByTestId("start-recording-btn")).toBeEnabled();
+    await expect(page.getByTestId("prepare-recording-btn")).toBeEnabled();
 
+    await page.getByTestId("prepare-recording-btn").click();
     await page.getByTestId("start-recording-btn").click();
     await expect(page.getByTestId("active-recording-hud")).toBeVisible();
 
@@ -839,6 +850,7 @@ test.describe("UX-002 — Adaptive Reading Layout Modes, Flush-to-Camera Noteboo
     await page.getByTestId("countdown-select").selectOption("0");
     await page.getByTestId("quality-select").selectOption("480");
     await page.getByTestId("enable-devices-btn").click();
+    await page.getByTestId("prepare-recording-btn").click();
     await page.getByTestId("start-recording-btn").click();
 
     await expect(page.getByTestId("active-recording-hud")).toHaveAttribute(
@@ -956,6 +968,7 @@ test.describe("UX-002 — Adaptive Reading Layout Modes, Flush-to-Camera Noteboo
     await page.getByTestId("quality-select").selectOption("480");
     await page.getByTestId("countdown-select").selectOption("0");
     await page.getByTestId("enable-devices-btn").click();
+    await page.getByTestId("prepare-recording-btn").click();
     await page.getByTestId("start-recording-btn").click();
 
     await expect(page.getByTestId("mobile-touch-dock")).toBeVisible();

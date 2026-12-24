@@ -948,7 +948,7 @@ export class LoopbackBridgeLeader {
       conn.sendText(
         JSON.stringify({
           type: "bridge_hello",
-          serverVersion: "0.2.1",
+          serverVersion: "0.2.2",
           activeProjectsCount: projects.length,
           status: this.getAggregatedRecordingStatus()
         })

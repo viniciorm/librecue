@@ -1,43 +1,46 @@
-# LibreCue — Public Beta `v0.2.1`
+# LibreCue — Public Beta `v0.2.2`
 
 > **Your words. Your voice. Your freedom.**  
 > **Tus palabras. Tu voz. Tu libertad.**
 
-![LibreCue Public Beta v0.2.1](./docs/assets/og-image.png)
+![LibreCue Public Beta v0.2.2](./docs/assets/og-image.png)
 
 Teleprompter moderno, gratuito, **local-first** y **open source (MIT)** con estudio de grabación de audio y video integrado, lectura al ras de la cámara (`< 20 px`), distribución universal mediante un único archivo HTML autónomo sin conexión (`librecue.html`) e integración opcional mediante **Model Context Protocol (MCP)** y **Agent Skills**.
 
 - **Landing pública (ES / EN):** `https://viniciorm.github.io/librecue/`
 - **Abrir teleprompter web:** `https://viniciorm.github.io/librecue/app/`
-- **Descargar HTML autónomo (`v0.2.1` Offline):** [`librecue.html`](https://github.com/viniciorm/librecue/releases/download/v0.2.1/librecue.html)
-- **Releases y hashes SHA-256 verificados:** [`Releases (v0.2.1 Public Beta)`](https://github.com/viniciorm/librecue/releases)
+- **Descargar HTML autónomo (`v0.2.2` Offline):** [`librecue.html`](https://github.com/viniciorm/librecue/releases/download/v0.2.2/librecue.html)
+- **Releases y hashes SHA-256 verificados:** [`Releases (v0.2.2 Public Beta)`](https://github.com/viniciorm/librecue/releases)
 - **Migración desde OpenPrompter (`v0.1.0` / `v0.2.0`):** [`docs/MIGRATION_FROM_OPENPROMPTER.md`](./docs/MIGRATION_FROM_OPENPROMPTER.md) *(100 % retrocompatible con `openprompter.project.v1`, proyectos locales y sesiones MCP)*.
 
 > **Gratuito y respetuoso con el usuario:** Sin registro, sin publicidad, sin telemetría y sin dependencias obligatorias de IA.  
-> **Estabilidad de la Public Beta:** La rama `main` mantiene estable la versión pública `v0.2.1` mientras las capacidades de la **Fase 3** (grabación de pantalla, cámara flotante, teleprompter flotante para demos y subtítulos SRT/VTT guiados por lectura) se desarrollan en una rama independiente.
+> **Estabilidad de la Public Beta:** La rama `main` mantiene estable la versión pública `v0.2.2` mientras las capacidades de la **Fase 3** (grabación de pantalla, cámara flotante, teleprompter flotante para demos y subtítulos SRT/VTT guiados por lectura) se desarrollan en una rama independiente.
 
 ---
 
-## Capturas Reales de la Interfaz (`v0.2.1`)
+## Capturas Reales de la Interfaz (`v0.2.2`)
 
-### 1. Modo Notebook al ras de la cámara (`UX-002`) + Lectura continua (`UX-003`)
-Primera línea hablada a menos de `20 px` del borde superior de la pantalla, títulos y notas escénicas ocultos por defecto durante la lectura (`0 px` ocupados) y vista previa flotante sin retorno de audio a parlantes (`BUG-001`).
+### 1. Modo Ensayo en Distribución Notebook al ras de la cámara (`UX-002` + `UX-003` + `UX-004`)
+Separa la preparación del inicio efectivo de captura: ensaya el guion con vista previa de cámara, vúmetro en tiempo real, primera línea hablada a menos de `20 px` del borde superior, lectura continua sin pausas por títulos/notas (`0 px` ocupados) y ajustes rápidos `A−`/`A+` y `−`/`+` (`0` llamadas a `MediaRecorder` durante el ensayo), antes de pulsar **«● Iniciar grabación»**.
 
-![Modo Notebook y lectura continua](./docs/assets/screenshots/01-notebook-continuous-reading.png)
+![Modo ensayo en Notebook y lectura continua](./docs/assets/screenshots/01-notebook-continuous-reading.png)
 
-### 2. Estudio de Grabación, Diagnóstico Transparente del Sensor y Estado MCP
-Formatos `16:9`, `9:16`, `4:3`, `3:4`, `1:1`, `21:9` y personalizado con recorte proporcional sin deformación, vúmetro Web Audio aislado y tabla comparativa **Solicitado vs. Sensor físico real vs. Salida efectiva**.
+### 2. Estudio de Grabación, Ajustes Rápidos de Lectura, Diagnóstico del Sensor y Estado MCP
+Formatos `16:9`, `9:16`, `4:3`, `3:4`, `1:1`, `21:9` y personalizado con recorte proporcional sin deformación, controles previos de velocidad proporcional (`px/s` y `~PPM`/`~WPM`) y tamaño tipográfico con muestra en vivo, botón **«Preparar grabación»**, vúmetro Web Audio aislado y tabla comparativa **Solicitado vs. Sensor físico real vs. Salida efectiva**.
 
 ![Estudio de grabación y diagnóstico](./docs/assets/screenshots/02-studio-mcp-diagnostics.png)
 
-### 3. Editor de Guiones por Bloques y Adaptación Móvil
-| Editor por bloques y estimación oral (`WPM`) | Modo Celular adaptable (`UX-002`) |
-| :---: | :---: |
-| ![Editor de guiones por bloques](./docs/assets/screenshots/03-script-editor-blocks.png) | ![Modo Celular adaptable](./docs/assets/screenshots/04-mobile-adaptive.png) |
+### 3. Grabación Activa, Editor de Guiones por Bloques y Modo Ensayo Móvil
+| Grabación activa en Notebook (`BUG-003` + `BUG-004`) | Editor por bloques y estimación oral (`WPM`) | Modo Celular adaptable en ensayo (`UX-002` + `UX-004`) |
+| :---: | :---: | :---: |
+| ![Grabación activa en Notebook](./docs/assets/screenshots/05-notebook-active-recording.png) | ![Editor de guiones por bloques](./docs/assets/screenshots/03-script-editor-blocks.png) | ![Modo Celular adaptable en ensayo](./docs/assets/screenshots/04-mobile-adaptive.png) |
 
 ---
 
-## Características Principales (`v0.2.1`)
+## Características Principales (`v0.2.2`)
+
+- **Modo ensayo antes de grabar (`UX-004`):** Abre la interfaz inmersiva real con cámara, micrófono y guion para ensayar cuantas veces quieras sin generar archivos, ajustar velocidad/tipografía y comenzar a grabar desde el inicio por defecto o desde la posición actual.
+- **Controles proporcionales de velocidad y tipografía (`BUG-003` & `BUG-004`):** Botones directos `−`/`+` (paso proporcional `~15 %` con lectura dinámica `~PPM`/`~WPM`) y `A−`/`A+` (`18–84 px`) visibles en el HUD, cajón plegable y estudio previo sin perder la posición lógica del guion.
 
 - **Proyectos y guiones dinámicos:** Crea proyectos desde cero o plantillas bilingües (ES/EN); añade, renombra, duplica, elimina y reordena bloques; estimación de duración oral (`MM:SS`) por bloque y total excluyendo títulos y notas escénicas.
 - **Intercambio universal con o sin MCP (`openprompter.project.v1` compatible):** Exporta e importa proyectos completos en JSON versionado, archivos `.md` / `.txt` o pega directamente guiones generados por cualquier asistente de IA ([`docs/EXCHANGE_FORMAT.md`](./docs/EXCHANGE_FORMAT.md)).
@@ -50,7 +53,7 @@ Formatos `16:9`, `9:16`, `4:3`, `3:4`, `1:1`, `21:9` y personalizado con recorte
 ## Cuatro Modalidades de Acceso (Base de Código Única)
 
 1. **Aplicación Web (`dist/site/app/`):** Uso directo desde navegador sin registro, sin instalaciones y sin claves API.
-2. **Archivo HTML Autónomo (`librecue.html`):** Un único archivo autocontenido (`~267 KB` / `~71 KB` gzip) con cero CDNs y cero conexiones automáticas de red, ejecutable offline mediante `file://`.
+2. **Archivo HTML Autónomo (`librecue.html`):** Un único archivo autocontenido (`~290 KB` / `~75 KB` gzip) con cero CDNs y cero conexiones automáticas de red, ejecutable offline mediante `file://`.
 3. **Servidor MCP Local Opcional (`packages/mcp-server/`):** Servidor `stdio` oficial (`@modelcontextprotocol/server` v2.6) con **17 herramientas validadas con Zod**, almacén canónico atómico (`~/.librecue/` con detección automática retrocompatible de `~/.openprompter/`), puente loopback exclusivo en `127.0.0.1:43110` con credenciales de sesión revocables persistentes, resolución explícita de conflictos y bloqueo del guion durante grabaciones activas ([`integrations/README.md`](./integrations/README.md)).
 4. **Agent Skill Portable (`skills/librecue/SKILL.md`):** Estándar abierto `agentskills.io` para redactar guiones hablados naturales, pitches y demos ajustados a una duración objetivo, con o sin servidor MCP.
 
@@ -60,14 +63,14 @@ Formatos `16:9`, `9:16`, `4:3`, `3:4`, `1:1`, `21:9` y personalizado con recorte
 
 Siguiendo nuestra política de veracidad basada en evidencia, diferenciamos estrictamente las plataformas e integraciones **verificadas mediante ejecución real** de aquellas **documentadas y abiertas a validación comunitaria**:
 
-| Categoría | Verificado en `v0.2.1` Beta | Documentado / Pendiente de validación comunitaria |
+| Categoría | Verificado en `v0.2.2` Beta | Documentado / Pendiente de validación comunitaria |
 | :--- | :--- | :--- |
 | **Navegadores y sistemas operativos** | **Windows 11 + Google Chrome / Microsoft Edge / Chromium** (validación manual con cámara, micrófono y parlantes físicos + suite E2E); **Firefox y WebKit Desktop + emulación móvil Pixel 7 / iPhone 14** en matriz automatizada Playwright. | Dispositivos físicos **Android**, **iOS / iPadOS** y **macOS Safari** con cámaras reales, notch físico y `MediaRecorder` nativo de Apple. |
 | **Clientes MCP y Agent Skills** | **Google Antigravity** y **OpenAI Codex (Desktop App + CLI)** verificados extremo a extremo coexistiendo simultáneamente en modo Líder/Proxy (`127.0.0.1:43110`) con sincronización bidireccional en vivo, además del cliente oficial MCP SDK (`stdio`). | **Claude Code**, **Claude Desktop**, **Cursor** y **VS Code** cuentan con plantillas listas en [`integrations/`](./integrations/README.md), pero **aún no han sido probados interactivamente** y no se anuncian como verificados. |
 
-### Limitaciones conocidas de la Beta `v0.2.1`
+### Limitaciones conocidas de la Beta `v0.2.2`
 - **Ejecución desde `file://`:** Algunos navegadores con aislamiento estricto por archivo local (Safari, Firefox estricto o visores `content://` en móviles) restringen `IndexedDB` o `getUserMedia` bajo `file://`. En esos entornos, `librecue.html` mantiene operativa la lectura/edición en memoria y la exportación manual JSON/Markdown, o puede utilizarse la versión Web HTTPS.
-- **Almacenamiento de la toma activa:** `v0.2.1` conserva y protege la toma activa/reciente para descarga inmediata en el contenedor nativo del navegador (`WebM` / `MP4`). La biblioteca local multi-toma, grabación de pantalla, cámara flotante y subtítulos `SRT`/`VTT` guiados por lectura corresponden a la **Fase 3**.
+- **Almacenamiento de la toma activa:** `v0.2.2` conserva y protege la toma activa/reciente para descarga inmediata en el contenedor nativo del navegador (`WebM` / `MP4`). La biblioteca local multi-toma, grabación de pantalla, cámara flotante, teleprompter flotante y subtítulos `SRT`/`VTT` guiados por lectura corresponden a la **Fase 3**.
 - **Servidor MCP compilado desde código fuente:** Durante la Public Beta, el servidor MCP se ejecuta desde el repositorio compilado localmente (`pnpm install && pnpm run build`), previo a la publicación de paquetes en npm.
 
 ---
