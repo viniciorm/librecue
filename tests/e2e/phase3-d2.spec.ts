@@ -130,7 +130,7 @@ test.describe("Phase 3 D2 — Configurable Floating Camera, Live Mid-Recording U
     await expect(page.getByTestId("camera-mirror-record-toggle")).not.toBeChecked();
 
     await page.getByTestId("enable-devices-btn").click();
-    await expect(page.getByTestId("start-recording-btn")).toBeEnabled();
+    await expect(page.getByTestId("prepare-recording-btn")).toBeEnabled();
     await expect(page.getByTestId("preview-exact-recorded-toggle")).toBeVisible();
     await page.waitForTimeout(250);
 
@@ -227,7 +227,15 @@ test.describe("Phase 3 D2 — Configurable Floating Camera, Live Mid-Recording U
     await page.getByTestId("preview-exact-recorded-toggle").uncheck();
     await page.waitForTimeout(120);
 
-    // 3. Start recording and change corner, shape, size, margin, and visibility LIVE without interrupting MediaRecorder
+    // 3. Enter Rehearsal Mode (UX-004) in screen_cam mode: verify live screen+camera composition & floating camera toggle work in rehearsal with ZERO MediaRecorder.start calls, then start effective recording and update live mid-recording without interrupting MediaRecorder
+    await page.getByTestId("prepare-recording-btn").click();
+    await expect(page.getByTestId("rehearsal-mode-badge")).toBeVisible();
+    await expect(page.getByTestId("hud-quick-toggle-floating-cam-btn")).toBeVisible();
+    const startsDuringScreenRehearsal = await page.evaluate(
+      () => (window as unknown as { __recorderStarts: number }).__recorderStarts
+    );
+    expect(startsDuringScreenRehearsal).toBe(0);
+
     await page.getByTestId("start-recording-btn").click();
     await expect(page.getByTestId("active-recording-hud")).toBeVisible();
     await expect(page.getByTestId("hud-quick-toggle-floating-cam-btn")).toBeVisible();

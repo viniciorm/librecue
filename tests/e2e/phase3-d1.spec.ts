@@ -127,7 +127,7 @@ test.describe("Phase 3 D1 — Screen Recording Modes, System Audio Mixing, Diagn
     await page.getByTestId("quality-select").selectOption("720");
 
     await page.getByTestId("enable-devices-btn").click();
-    await expect(page.getByTestId("start-recording-btn")).toBeEnabled();
+    await expect(page.getByTestId("prepare-recording-btn")).toBeEnabled();
 
     await expect(page.getByTestId("diag-sensor")).toContainText("1280 × 720 px");
     await expect(page.getByTestId("diag-sensor")).toContainText("[monitor]");
@@ -155,6 +155,8 @@ test.describe("Phase 3 D1 — Screen Recording Modes, System Audio Mixing, Diagn
     expect(pixelSample?.bubbleCenter[0] ?? 0).toBeGreaterThan(200);
     expect(pixelSample?.bubbleCenter[2] ?? 999).toBeLessThan(100);
 
+    await page.getByTestId("prepare-recording-btn").click();
+    await expect(page.getByTestId("rehearsal-mode-badge")).toBeVisible();
     await page.getByTestId("start-recording-btn").click();
     await page.waitForTimeout(1300);
     await page.getByTestId("stop-recording-btn").click();
@@ -235,7 +237,7 @@ test.describe("Phase 3 D1 — Screen Recording Modes, System Audio Mixing, Diagn
     await page.getByTestId("capture-mode-select").selectOption("screen_only");
     await page.getByTestId("countdown-select").selectOption("0");
     await page.getByTestId("enable-devices-btn").click();
-    await expect(page.getByTestId("start-recording-btn")).toBeEnabled();
+    await expect(page.getByTestId("prepare-recording-btn")).toBeEnabled();
 
     let gumCalls = await page.evaluate(
       () =>
@@ -247,7 +249,7 @@ test.describe("Phase 3 D1 — Screen Recording Modes, System Audio Mixing, Diagn
 
     await page.getByTestId("capture-mode-select").selectOption("screen_mic");
     await page.getByTestId("enable-devices-btn").click();
-    await expect(page.getByTestId("start-recording-btn")).toBeEnabled();
+    await expect(page.getByTestId("prepare-recording-btn")).toBeEnabled();
 
     gumCalls = await page.evaluate(
       () =>
@@ -255,6 +257,8 @@ test.describe("Phase 3 D1 — Screen Recording Modes, System Audio Mixing, Diagn
     );
     expect(gumCalls).toEqual([{ video: false, audio: true }]);
 
+    await page.getByTestId("prepare-recording-btn").click();
+    await expect(page.getByTestId("rehearsal-mode-badge")).toBeVisible();
     await page.getByTestId("start-recording-btn").click();
     await page.waitForTimeout(1200);
 
@@ -272,7 +276,8 @@ test.describe("Phase 3 D1 — Screen Recording Modes, System Audio Mixing, Diagn
     await page.getByTestId("confirm-take-saved-btn").click();
     await page.getByTestId("tab-studio").click();
     await page.getByTestId("enable-devices-btn").click();
-    await expect(page.getByTestId("start-recording-btn")).toBeEnabled();
+    await expect(page.getByTestId("prepare-recording-btn")).toBeEnabled();
+    await page.getByTestId("prepare-recording-btn").click();
     await page.getByTestId("start-recording-btn").click();
     await page.waitForTimeout(1400);
 

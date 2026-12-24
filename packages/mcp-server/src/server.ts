@@ -159,7 +159,7 @@ export function createOpenPrompterMcpServer(backend: OpenPrompterBackend): McpSe
   const server = new McpServer(
     {
       name: "librecue",
-      version: "0.2.1"
+      version: "0.2.2"
     },
     {
       capabilities: {

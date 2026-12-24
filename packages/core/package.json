@@ -1,6 +1,6 @@
 {
   "name": "@openprompter/core",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "private": true,
   "description": "Core domain models, Zod schemas (openprompter.project.v1 compatible), aspect-ratio/crop geometry, and reading duration estimator for LibreCue.",
   "license": "MIT",

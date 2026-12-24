@@ -1,11 +1,12 @@
 # Estado del Proyecto — LibreCue
 
-- **Última actualización:** 2026-12-21
-- **Fase actual:** **Public Beta `v0.2.1` (LibreCue) activa y estable en `main` (`https://viniciorm.github.io/librecue/`)** · **Fase 3 (`D1` + `D2`) implementada en rama aislada `feat/phase-3-screen-pip-captions` para validación manual conjunta** (sin iniciar `D3` ni tocar `main`).
+- **Última actualización:** 2026-12-23
+- **Fase actual:** **Public Beta `v0.2.2` activa y estable en `main` (`https://viniciorm.github.io/librecue/`)** · **Fase 3 en progreso en rama aislada `feat/phase-3-screen-pip-captions`** (`D1` + `D2` integrados con `BUG-003`, `BUG-004` y `UX-004`; pendiente validación física conjunta de `D1 + D2`; iniciando `D3`).
 - **Versiones y respaldos preservados:**
   - Respaldo privado íntegro pre-migración (`v0.1.0` `139B8C28...` y `v0.2.0` `CF2DC346...`) verificado fuera del repositorio público.
-  - `v0.2.1` (**LibreCue Public Beta** — `librecue.html` y `librecue-v0.2.1.html` adjuntos en Release con hash `SHA-256` verificado).
-- **Versión vigente:** `0.2.1` (Public Beta publicada en `main`)
+  - `v0.2.1` (**LibreCue Public Beta inicial** — `librecue.html` `7A0D8AB4...`, preservado en GitHub Releases).
+  - `v0.2.2` (**LibreCue Public Beta actualizada** — aprobada manualmente por Vinicio con `BUG-003`, `BUG-004` y `UX-004`).
+- **Versión pública en `main`:** `0.2.2` (el desarrollo de **Fase 3** continúa en la rama independiente `feat/phase-3-screen-pip-captions`).
 - **Visibilidad del repositorio:** Público (`https://github.com/viniciorm/librecue` · GitHub Pages: `https://viniciorm.github.io/librecue/`)
 
 ---
@@ -28,10 +29,11 @@
 | **Servidor MCP `@openprompter/mcp-server` (`stdio`)** con 17 herramientas validadas por Zod v4 (`inputSchema` + `outputSchema`), bloqueo de modificaciones del guion durante grabaciones activas y almacén canónico atómico `~/.openprompter/projects/*.json` | Fase 2 | **Verificado** | `ADR-014`, `ADR-016`, `packages/mcp-server/src/server.ts`, `packages/mcp-server/src/store.ts` y `packages/mcp-server/test/mcp-server.test.ts` |
 | **Puente loopback `127.0.0.1` con sesiones revocables persistentes (`BUG-002`) y `ws-minimal.ts` RFC 6455 endurecido** (`bridge.secret` restringido en servidor + `sessions.json` con hashes `SHA-256` + `#pairCode` y `wsTicket` de un solo uso, reconexión automática tras reinicios MCP sin recargar ni cortar `MediaRecorder`, cola offline *fast-forward*, 5 estados UI y resolución explícita de conflictos) | Fase 2 | **Verificado** | `ADR-015`, `ADR-016`, `ADR-017`, `packages/mcp-server/src/auth.ts`, `packages/mcp-server/src/bridge.ts`, `apps/web/src/app.ts` y `tests/e2e/phase2.spec.ts` |
 | **Agent Skill portable (`skills/openprompter/SKILL.md`)** + configuraciones para 6 clientes + **Demostraciones reales extremo a extremo en Google Antigravity y OpenAI Codex** | Fase 2 | **Verificado en Antigravity y Codex** | `.agents/skills.json`, `~/.codex/skills/openprompter`, `integrations/`, proyecto real `proj-b7f393f8-f55` (*«Presentación de OpenPrompter»*) sincronizado simultáneamente entre Antigravity, Codex y navegador (`connectedBrowserClients: 1`) |
-| Archivo único autónomo `openprompter.html` (`~247 KB` / `~66.5 KB` gzip, 0 CDNs, offline `file://`, `0` conexiones automáticas al puente MCP) | Fase 1 / 2 | **Verificado** | `scripts/verify-singlefile.mjs` + pruebas Playwright `file://` verificando `0` solicitudes a `127.0.0.1` ni al exterior |
-| **Fase 3 `D1` — Grabación de pantalla (`screen_cam`, `screen_mic`, `screen_only` + audio de sistema opcional)** | Fase 3 | **Implementado en rama `feat/phase-3-screen-pip-captions` (En validación manual; pendiente medición física de FPS al minimizar/cambiar de app)** | `apps/web/src/recorder-engine.ts`, `tests/e2e/phase3-d1.spec.ts` (`3/3` PASS) y `docs/PHASE3_D1_D2_MANUAL_VALIDATION.md` |
-| **Fase 3 `D2` — Cámara flotante configurable (`circle` / `rounded_rect`, 4 esquinas, 3 tamaños + `custom`, márgenes, ocultar/mover en vivo sin cortar `MediaRecorder`, espejo independiente vista previa vs. grabación, MCP y `librecue.html`)** | Fase 3 | **Implementado en rama `feat/phase-3-screen-pip-captions` (En validación manual conjunta)** | `packages/core/src/dimensions.ts`, `apps/web/src/recorder-engine.ts`, `apps/web/src/app.ts`, `tests/e2e/phase3-d2.spec.ts` (`2/2` PASS) |
-| Teleprompter flotante (`D3`), subtítulos SRT/VTT guiados por lectura (`D4`) y biblioteca local multi-toma | Fase 3 | **Pendiente (No iniciado hasta aprobación de `D1 + D2`)** | Registrado en `ROADMAP.md` |
+| **Controles proporcionales de lectura y Modo ensayo antes de grabar (`BUG-003`, `BUG-004`, `UX-004`)** | Public Beta `v0.2.2` | **Verificado, publicado en `main` e integrado con `D1 + D2` en Fase 3** | `apps/web/src/app.ts`, `tests/e2e/hotfix-v022-reading-controls.spec.ts` (`0` llamadas a `MediaRecorder.start` durante ensayo) |
+| Archivo único autónomo `librecue.html` (`0` CDNs, offline `file://`, `0` conexiones automáticas al puente MCP) | Fase 1 / 2 / `v0.2.2` / Fase 3 | **Verificado** | `scripts/verify-singlefile.mjs` + pruebas Playwright `file://` verificando `0` solicitudes a `127.0.0.1` ni al exterior |
+| **Fase 3 `D1` — Grabación de pantalla (`screen_cam`, `screen_mic`, `screen_only` + audio de sistema opcional, adaptado a Modo ensayo `UX-004`)** | Fase 3 | **Implementado en rama `feat/phase-3-screen-pip-captions` (Pendiente validación física conjunta y FPS en segundo plano)** | `apps/web/src/recorder-engine.ts`, `tests/e2e/phase3-d1.spec.ts` y `docs/PHASE3_D1_D2_MANUAL_VALIDATION.md` |
+| **Fase 3 `D2` — Cámara flotante configurable (`circle` / `rounded_rect`, 4 esquinas, 3 tamaños + `custom`, márgenes, ocultar/mover en vivo en ensayo y grabación sin cortar `MediaRecorder`, espejo independiente vista previa vs. grabación, MCP y `librecue.html`)** | Fase 3 | **Implementado en rama `feat/phase-3-screen-pip-captions` (Pendiente validación física conjunta)** | `packages/core/src/dimensions.ts`, `apps/web/src/recorder-engine.ts`, `apps/web/src/app.ts`, `tests/e2e/phase3-d2.spec.ts` |
+| Teleprompter flotante (`D3`), subtítulos SRT/VTT guiados por lectura (`D4`) y biblioteca local multi-toma | Fase 3 | **`D3` autorizado en `feat/phase-3-screen-pip-captions` (`D4` pendiente de aprobación)** | Registrado en `ROADMAP.md` |
 
 ---
 

@@ -85,6 +85,8 @@ export class OpenPrompterApp {
   private currentRecordingTakeId: string | null = null;
 
   private activeTake: ActiveTakeSession | null = null;
+  private isStudioRehearsal = false;
+  private recordFromCurrentPosition = false;
   private showShortcutsModal = false;
   private showPasteAiModal = false;
   private toastMessage: string | null = null;
@@ -122,6 +124,14 @@ export class OpenPrompterApp {
   private prompterContentEl: HTMLElement | null = null;
   private prompterGuideEl: HTMLElement | null = null;
   private prompterScrollerEl: HTMLElement | null = null;
+  private liveSpeedSliders: HTMLInputElement[] = [];
+  private liveSpeedBadges: HTMLElement[] = [];
+  private liveEffectiveWpmBadges: HTMLElement[] = [];
+  private liveFontSliders: HTMLInputElement[] = [];
+  private liveFontBadges: HTMLElement[] = [];
+  private liveCompactCheckboxes: HTMLInputElement[] = [];
+  private liveRecordFromCurrentCheckboxes: HTMLInputElement[] = [];
+  private studioSampleTextEl: HTMLElement | null = null;
 
   constructor(root: HTMLElement) {
     this.root = root;
@@ -152,9 +162,13 @@ export class OpenPrompterApp {
     this.prompter = new TeleprompterEngine({
       onScrollingChange: (scrolling) => {
         if (this.scrollToggleBtnEl) {
-          this.scrollToggleBtnEl.textContent = scrolling
-            ? t(this.locale, "prompterPause")
-            : t(this.locale, "prompterStart");
+          if (this.scrollToggleBtnEl.dataset.compactIcon === "1") {
+            this.scrollToggleBtnEl.textContent = scrolling ? "⏸" : "▶";
+          } else {
+            this.scrollToggleBtnEl.textContent = scrolling
+              ? t(this.locale, "prompterPause")
+              : t(this.locale, "prompterStart");
+          }
         }
       },
       onWakeLockChange: (active) => {
@@ -169,6 +183,7 @@ export class OpenPrompterApp {
         this.devices = list;
         if (
           this.tab === "studio" &&
+          !this.isStudioRehearsal &&
           !this.recorder.isRecording() &&
           this.countdownRemaining === null
         ) {
@@ -178,7 +193,12 @@ export class OpenPrompterApp {
       onDiagnosticsChanged: (diag) => {
         this.diagnostics = diag;
         this.reportLiveSessionTelemetry();
-        if (this.tab === "studio" && !this.recorder.isRecording()) {
+        if (
+          this.tab === "studio" &&
+          !this.isStudioRehearsal &&
+          !this.recorder.isRecording() &&
+          this.countdownRemaining === null
+        ) {
           this.render();
         }
       },
@@ -189,6 +209,14 @@ export class OpenPrompterApp {
         }
       },
       onScreenShareEnded: () => {
+        if (this.countdownRemaining !== null) {
+          this.cancelCountdown(false, true, false);
+        }
+        if (this.isStudioRehearsal) {
+          this.prompter.pause(false);
+          this.prompter.requestRecordingWakeLock(false);
+          this.isStudioRehearsal = false;
+        }
         this.render();
       },
       onChunk: (index, chunk) => {
@@ -198,6 +226,7 @@ export class OpenPrompterApp {
       },
       onRecordingComplete: (result) => {
         this.stopRecordingClock();
+        this.isStudioRehearsal = false;
         this.prompter.pause(false);
         this.prompter.requestRecordingWakeLock(false);
 
@@ -265,6 +294,7 @@ export class OpenPrompterApp {
       },
       onRecordingError: (err) => {
         this.stopRecordingClock();
+        this.isStudioRehearsal = false;
         this.prompter.pause(false);
         this.recorder.releaseDevices();
         this.mediaErrorMessage = this.formatMediaError(err);
@@ -372,8 +402,12 @@ export class OpenPrompterApp {
         const target = this.projects.find((p) => p.id === nav.projectId);
         if (!target) return;
         this.prompter.pause();
-        if (nav.view !== "studio" && this.recorder.isDevicesReady()) {
-          this.recorder.releaseDevices();
+        if (nav.view !== "studio") {
+          this.isStudioRehearsal = false;
+          this.prompter.requestRecordingWakeLock(false);
+          if (this.recorder.isDevicesReady()) {
+            this.recorder.releaseDevices();
+          }
         }
         this.activeProjectId = target.id;
         this.selectedBlockId =
@@ -899,6 +933,22 @@ export class OpenPrompterApp {
     });
   }
 
+  private flushPendingSaves(): void {
+    if (this.saveDebounceTimer) {
+      clearTimeout(this.saveDebounceTimer);
+      this.saveDebounceTimer = null;
+      const active = this.projects.find((p) => p.id === this.activeProjectId);
+      if (active) {
+        void this.storage.saveProject(active);
+      }
+    }
+    if (this.prefsSaveDebounceTimer) {
+      clearTimeout(this.prefsSaveDebounceTimer);
+      this.prefsSaveDebounceTimer = null;
+      void this.persistAppPreferences();
+    }
+  }
+
   private applyFloatingCameraDefaultsToProject(project: Project): Project {
     const d = this.floatingCameraDefaults;
     return updateRecordingConfig(project, {
@@ -1391,17 +1441,27 @@ export class OpenPrompterApp {
   }
 
   private rerenderPreservingReadingState(mutator?: () => void): void {
-    const inLiveReader =
+    const wasInLiveReader =
       this.tab === "prompter" ||
-      (this.tab === "studio" && (this.recorder.isRecording() || this.countdownRemaining !== null));
+      (this.tab === "studio" &&
+        (this.isStudioRehearsal ||
+          this.recorder.isRecording() ||
+          this.countdownRemaining !== null));
     const prevProj = this.getActiveProject();
     const prevAnchor = this.getReadingAnchorOffsetPx(prevProj);
-    const bookmark = inLiveReader ? this.prompter.captureLogicalPosition(prevAnchor) : null;
+    const bookmark = wasInLiveReader ? this.prompter.captureLogicalPosition(prevAnchor) : null;
 
     mutator?.();
     this.render();
 
-    if (inLiveReader && bookmark) {
+    const nowInLiveReader =
+      this.tab === "prompter" ||
+      (this.tab === "studio" &&
+        (this.isStudioRehearsal ||
+          this.recorder.isRecording() ||
+          this.countdownRemaining !== null));
+
+    if (wasInLiveReader && nowInLiveReader && bookmark) {
       const nextProj = this.getActiveProject();
       const nextAnchor = this.getReadingAnchorOffsetPx(nextProj);
       this.prompter.restoreLogicalPosition(bookmark, nextAnchor);
@@ -1444,6 +1504,13 @@ export class OpenPrompterApp {
     targetTab: WorkspaceTab = "editor"
   ): Promise<void> {
     this.prompter.pause();
+    if (targetTab !== "studio") {
+      this.isStudioRehearsal = false;
+      this.prompter.requestRecordingWakeLock(false);
+      if (this.recorder.isDevicesReady()) {
+        this.recorder.releaseDevices();
+      }
+    }
     this.activeProjectId = projectId;
     const proj = this.getActiveProject();
     this.selectedBlockId = proj.script.blocks[0]?.id ?? "";
@@ -1457,13 +1524,17 @@ export class OpenPrompterApp {
     if (this.recorder.isRecording() || this.countdownRemaining !== null) {
       return;
     }
-    if (this.tab === "prompter" && nextTab !== "prompter") {
-      this.prompter.pause();
+    if ((this.tab === "prompter" || this.isStudioRehearsal) && nextTab !== this.tab) {
+      this.prompter.pause(false);
     }
-    // Al salir de «Grabación» hacia cualquier otra vista (incluyendo Solo Teleprompter o Revisar toma),
-    // liberar siempre cámara, micrófono y AudioContext activos.
-    if (nextTab !== "studio" && this.recorder.isDevicesReady()) {
-      this.recorder.releaseDevices();
+    if (nextTab !== "studio") {
+      this.isStudioRehearsal = false;
+      this.prompter.requestRecordingWakeLock(false);
+      // Al salir de «Grabación» o del «Modo ensayo» hacia cualquier otra vista,
+      // liberar siempre cámara, micrófono y AudioContext activos.
+      if (this.recorder.isDevicesReady()) {
+        this.recorder.releaseDevices();
+      }
     }
     this.mediaErrorMessage = null;
     this.tab = nextTab;
@@ -1472,6 +1543,7 @@ export class OpenPrompterApp {
 
   private attachGlobalListeners(): void {
     window.addEventListener("beforeunload", (ev) => {
+      this.flushPendingSaves();
       const hasUnsavedTake = this.activeTake !== null && !this.activeTake.meta.confirmedSaved;
       if (this.recorder.isRecording() || this.countdownRemaining !== null || hasUnsavedTake) {
         ev.preventDefault();
@@ -1480,6 +1552,7 @@ export class OpenPrompterApp {
     });
 
     window.addEventListener("pagehide", () => {
+      this.flushPendingSaves();
       this.mcpBridge.destroy();
       this.prompter.destroy();
       this.recorder.destroy();
@@ -1509,8 +1582,20 @@ export class OpenPrompterApp {
             this.lastResolvedConcreteMode = nextConcrete;
             this.lastIsLandscapeViewport = nextLandscape;
             this.lastWasWideDesktopCorridor = nextWideCorridor;
-            const profile = this.getEffectiveProfileForMode(nextConcrete);
-            this.updateActiveProject((p) => this.applyProfileToProject(p, "auto", profile), false);
+            const baseProfile = this.getEffectiveProfileForMode(nextConcrete);
+            const preservedProfile: LayoutProfile = {
+              ...baseProfile,
+              fontSizePx: proj.teleprompter.fontSizePx,
+              scrollSpeedPxPerSec: proj.teleprompter.scrollSpeedPxPerSec,
+              lineHeight: proj.teleprompter.lineHeight,
+              showBlockTitles: proj.teleprompter.showBlockTitles,
+              showBlockNotes: proj.teleprompter.showBlockNotes,
+              controlsCollapsed: proj.teleprompter.recordingControlsCollapsed
+            };
+            this.updateActiveProject(
+              (p) => this.applyProfileToProject(p, "auto", preservedProfile),
+              false
+            );
           });
           return;
         }
@@ -1560,14 +1645,19 @@ export class OpenPrompterApp {
       }
 
       const target = ev.target as HTMLElement | null;
-      const isEditableTarget =
-        target &&
-        (target.tagName === "INPUT" ||
-          target.tagName === "TEXTAREA" ||
-          target.tagName === "SELECT" ||
-          target.isContentEditable);
+      const inputType =
+        target?.tagName === "INPUT" ? ((target as HTMLInputElement).type || "").toLowerCase() : "";
+      const isTextEntryTarget =
+        target !== null &&
+        (target.tagName === "TEXTAREA" ||
+          target.isContentEditable ||
+          (target.tagName === "INPUT" &&
+            !["range", "checkbox", "radio", "button"].includes(inputType)));
 
-      if (isEditableTarget) return;
+      if (isTextEntryTarget) return;
+
+      const isSelectTarget = target?.tagName === "SELECT";
+      const isRangeTarget = target?.tagName === "INPUT" && inputType === "range";
 
       if (ev.key === "?") {
         ev.preventDefault();
@@ -1577,12 +1667,13 @@ export class OpenPrompterApp {
       }
 
       const inTeleprompterContext =
-        this.tab === "prompter" || (this.tab === "studio" && this.recorder.isRecording());
+        this.tab === "prompter" ||
+        (this.tab === "studio" && (this.isStudioRehearsal || this.recorder.isRecording()));
       if (!inTeleprompterContext) return;
 
       const proj = this.getActiveProject();
 
-      if (ev.code === "Space") {
+      if (ev.code === "Space" && !isSelectTarget) {
         ev.preventDefault();
         this.prompter.setSpeed(proj.teleprompter.scrollSpeedPxPerSec);
         this.prompter.toggle();
@@ -1591,25 +1682,25 @@ export class OpenPrompterApp {
         this.prompter.reset();
       } else if (ev.key === "ArrowUp" && ev.shiftKey) {
         ev.preventDefault();
-        const nextSpeed = Math.min(160, proj.teleprompter.scrollSpeedPxPerSec + 4);
+        const nextSpeed = this.stepProportionalSpeed(proj.teleprompter.scrollSpeedPxPerSec, 1);
         this.applyLiveTeleprompterPrefs({ scrollSpeedPxPerSec: nextSpeed });
       } else if (ev.key === "ArrowDown" && ev.shiftKey) {
         ev.preventDefault();
-        const nextSpeed = Math.max(4, proj.teleprompter.scrollSpeedPxPerSec - 4);
+        const nextSpeed = this.stepProportionalSpeed(proj.teleprompter.scrollSpeedPxPerSec, -1);
         this.applyLiveTeleprompterPrefs({ scrollSpeedPxPerSec: nextSpeed });
-      } else if (ev.key === "ArrowUp") {
+      } else if (ev.key === "ArrowUp" && !isSelectTarget && !isRangeTarget) {
         ev.preventDefault();
         this.prompter.nudgeBy(-64);
-      } else if (ev.key === "ArrowDown") {
+      } else if (ev.key === "ArrowDown" && !isSelectTarget && !isRangeTarget) {
         ev.preventDefault();
         this.prompter.nudgeBy(64);
-      } else if (ev.key === "+" || ev.key === "=") {
+      } else if (ev.key === "+" || ev.key === "=" || ev.code === "NumpadAdd") {
         ev.preventDefault();
-        const nextFont = Math.min(84, proj.teleprompter.fontSizePx + 2);
+        const nextFont = this.stepFontSize(proj.teleprompter.fontSizePx, 1);
         this.applyLiveTeleprompterPrefs({ fontSizePx: nextFont });
-      } else if (ev.key === "-") {
+      } else if (ev.key === "-" || ev.key === "_" || ev.code === "NumpadSubtract") {
         ev.preventDefault();
-        const nextFont = Math.max(18, proj.teleprompter.fontSizePx - 2);
+        const nextFont = this.stepFontSize(proj.teleprompter.fontSizePx, -1);
         this.applyLiveTeleprompterPrefs({ fontSizePx: nextFont });
       } else if (ev.key === "m" || ev.key === "M") {
         ev.preventDefault();
@@ -1688,9 +1779,124 @@ export class OpenPrompterApp {
     return `padding: ${prefs.verticalOffsetPx}px ${sidePad} 0 ${sidePad};`;
   }
 
+  private stepProportionalSpeed(currentPxPerSec: number, direction: -1 | 1): number {
+    const delta = Math.max(1, Math.round(currentPxPerSec * 0.15));
+    return Math.max(4, Math.min(160, Math.round(currentPxPerSec + direction * delta)));
+  }
+
+  private stepFontSize(currentPx: number, direction: -1 | 1): number {
+    return Math.max(18, Math.min(84, Math.round(currentPx + direction * 2)));
+  }
+
+  private estimateEffectiveWpmForProject(proj: Project): number {
+    const prefs = proj.teleprompter;
+    const blocksToRead = prefs.continuousBlocks
+      ? proj.script.blocks
+      : [this.getSelectedBlock(proj)].filter((b): b is NonNullable<typeof b> => Boolean(b));
+
+    let totalWords = 0;
+    for (const blk of blocksToRead) {
+      for (const p of blk.paragraphs) {
+        const words = p.trim().split(/\s+/).filter(Boolean).length;
+        totalWords += words;
+      }
+    }
+
+    if (this.prompterContentEl?.isConnected && totalWords > 0) {
+      const paras = Array.from(
+        this.prompterContentEl.querySelectorAll<HTMLElement>(".prompter-paragraph:not(.muted)")
+      );
+      const first = paras[0];
+      const last = paras[paras.length - 1];
+      if (first && last) {
+        const totalHeightPx = last.offsetTop + last.offsetHeight - first.offsetTop;
+        if (totalHeightPx > 12) {
+          const wordsPerPx = totalWords / totalHeightPx;
+          return Math.max(5, Math.round(wordsPerPx * prefs.scrollSpeedPxPerSec * 60));
+        }
+      }
+    }
+
+    // Estimación geométrica cuando el escenario de lectura aún no está montado (p. ej. Configuración de Grabación)
+    const vw = typeof window !== "undefined" ? window.innerWidth : 1280;
+    const concrete = this.resolveConcreteLayoutMode(prefs.layoutMode);
+    const corridorPx =
+      concrete === "standard"
+        ? Math.max(320, Math.min(1200, vw - 84))
+        : concrete === "mobile"
+          ? Math.max(260, vw - 36)
+          : Math.max(320, vw >= 720 ? vw - 376 : vw - 32);
+
+    const colWidthPx = prefs.compactReadingMode
+      ? Math.min(Math.round(corridorPx * 0.92), Math.max(540, Math.round(prefs.fontSizePx * 13.5)))
+      : Math.max(220, Math.round(corridorPx * (prefs.readingWidthPercent / 100)));
+
+    const approxWordsPerLine = Math.max(1.4, (colWidthPx / (prefs.fontSizePx * 0.54 * 5.8)) * 0.76);
+    const lineHeightPx = Math.max(18, prefs.fontSizePx * prefs.lineHeight);
+    return Math.max(
+      5,
+      Math.round((prefs.scrollSpeedPxPerSec / lineHeightPx) * approxWordsPerLine * 60)
+    );
+  }
+
+  private formatEffectiveWpmLabel(proj: Project): string {
+    const estWpm = this.estimateEffectiveWpmForProject(proj);
+    return `~${estWpm} ${t(this.locale, "effectiveWpmSuffix")}`;
+  }
+
+  private syncAllLiveReadingControls(): void {
+    const proj = this.getActiveProject();
+    const prefs = proj.teleprompter;
+    const speedStr = String(Math.round(prefs.scrollSpeedPxPerSec));
+    const speedLabel = `${Math.round(prefs.scrollSpeedPxPerSec)} px/s`;
+    const fontStr = String(Math.round(prefs.fontSizePx));
+    const fontLabel = `${Math.round(prefs.fontSizePx)}px`;
+    const wpmLabel = this.formatEffectiveWpmLabel(proj);
+
+    for (const sl of this.liveSpeedSliders) {
+      if (sl.value !== speedStr) sl.value = speedStr;
+    }
+    for (const badge of this.liveSpeedBadges) {
+      badge.textContent = speedLabel;
+    }
+    for (const wpmBadge of this.liveEffectiveWpmBadges) {
+      wpmBadge.textContent = wpmLabel;
+    }
+    for (const fsl of this.liveFontSliders) {
+      if (fsl.value !== fontStr) fsl.value = fontStr;
+    }
+    for (const fBadge of this.liveFontBadges) {
+      fBadge.textContent = fontLabel;
+    }
+    for (const cb of this.liveCompactCheckboxes) {
+      cb.checked = prefs.compactReadingMode;
+    }
+    for (const rcb of this.liveRecordFromCurrentCheckboxes) {
+      rcb.checked = this.recordFromCurrentPosition;
+    }
+    if (this.studioSampleTextEl) {
+      this.studioSampleTextEl.style.fontSize = `${prefs.fontSizePx}px`;
+      this.studioSampleTextEl.style.lineHeight = String(prefs.lineHeight);
+    }
+  }
+
   private applyLiveTeleprompterPrefs(
     patch: Parameters<typeof updateTeleprompterPreferences>[1]
   ): void {
+    const reflowAffectsBookmark =
+      patch.fontSizePx !== undefined ||
+      patch.lineHeight !== undefined ||
+      patch.readingWidthPercent !== undefined ||
+      patch.compactReadingMode !== undefined ||
+      patch.verticalOffsetPx !== undefined;
+
+    const prevProj = this.getActiveProject();
+    const hasMountedScroller = Boolean(this.prompterScrollerEl?.isConnected);
+    const bookmark =
+      reflowAffectsBookmark && hasMountedScroller
+        ? this.prompter.captureLogicalPosition(this.getReadingAnchorOffsetPx(prevProj))
+        : null;
+
     this.updateActiveProject((p) => updateTeleprompterPreferences(p, patch), false);
     const proj = this.getActiveProject();
     const prefs = proj.teleprompter;
@@ -1714,7 +1920,8 @@ export class OpenPrompterApp {
     }
     if (this.prompterScrollerEl && concrete !== "standard") {
       const isRecordingCtx =
-        this.tab === "studio" && (this.recorder.isRecording() || this.countdownRemaining !== null);
+        this.tab === "studio" &&
+        (this.isStudioRehearsal || this.recorder.isRecording() || this.countdownRemaining !== null);
       this.prompterScrollerEl.setAttribute(
         "style",
         this.computeScrollerInlineStyle(prefs, concrete, isRecordingCtx)
@@ -1724,6 +1931,10 @@ export class OpenPrompterApp {
       this.prompterGuideEl.hidden = !prefs.showReadingGuide;
       this.prompterGuideEl.setAttribute("style", this.computeGuideStyle(prefs));
     }
+    if (bookmark && hasMountedScroller) {
+      this.prompter.restoreLogicalPosition(bookmark, this.getReadingAnchorOffsetPx(proj));
+    }
+    this.syncAllLiveReadingControls();
   }
 
   private refreshPrompterDomPreservingPosition(): void {
@@ -1935,6 +2146,52 @@ export class OpenPrompterApp {
     }
   }
 
+  private handlePrepareRecordingButton(ev: MouseEvent): void {
+    if (!ev.isTrusted || !this.recorder.isDevicesReady()) return;
+    this.mediaErrorMessage = null;
+    this.prompter.pause(false);
+    this.prompter.reset();
+    this.isStudioRehearsal = true;
+    this.prompter.requestRecordingWakeLock(true);
+    this.render();
+  }
+
+  private exitRehearsalMode(): void {
+    this.prompter.pause(false);
+    this.prompter.requestRecordingWakeLock(false);
+    this.isStudioRehearsal = false;
+    if (this.recorder.isDevicesReady()) {
+      this.recorder.releaseDevices();
+    }
+    this.render();
+  }
+
+  private buildRecordFromCurrentPosToggle(): HTMLElement {
+    const cb = h("input", {
+      attrs: {
+        type: "checkbox",
+        checked: this.recordFromCurrentPosition
+      },
+      dataset: { testid: "record-from-current-pos-toggle" },
+      on: {
+        change: (ev) => {
+          this.recordFromCurrentPosition = (ev.target as HTMLInputElement).checked;
+          for (const other of this.liveRecordFromCurrentCheckboxes) {
+            other.checked = this.recordFromCurrentPosition;
+          }
+        }
+      }
+    }) as HTMLInputElement;
+    this.liveRecordFromCurrentCheckboxes.push(cb);
+
+    return h(
+      "label",
+      { className: "rehearsal-pos-check" },
+      cb,
+      h("span", { text: t(this.locale, "recordFromCurrentPosLabel") })
+    );
+  }
+
   private handleStartRecordingButton(ev: MouseEvent): void {
     if (!ev.isTrusted || !this.recorder.isDevicesReady()) return;
 
@@ -1944,45 +2201,82 @@ export class OpenPrompterApp {
     }
 
     const proj = this.getActiveProject();
-    this.prompter.reset();
+    this.prompter.pause(true);
+    if (!this.recordFromCurrentPosition) {
+      this.prompter.reset();
+    }
 
     if (proj.recordingConfig.countdownSeconds <= 0) {
       this.beginActualRecording(ev.isTrusted);
       return;
     }
 
-    this.countdownRemaining = proj.recordingConfig.countdownSeconds;
-    this.render();
+    this.rerenderPreservingReadingState(() => {
+      this.isStudioRehearsal = false;
+      this.countdownRemaining = proj.recordingConfig.countdownSeconds;
+    });
 
     this.countdownInterval = setInterval(() => {
       if (this.countdownRemaining === null) return;
       this.countdownRemaining -= 1;
       if (this.countdownRemaining <= 0) {
-        this.cancelCountdown(false, false);
         this.beginActualRecording(true);
       } else {
-        this.render();
+        this.rerenderPreservingReadingState();
       }
     }, 1000);
   }
 
-  private cancelCountdown(reRender = true, releaseHardware = true): void {
+  private cancelCountdown(
+    reRender = true,
+    releaseHardware = false,
+    returnToRehearsal = true
+  ): void {
     if (this.countdownInterval !== null) {
       clearInterval(this.countdownInterval);
       this.countdownInterval = null;
     }
-    this.countdownRemaining = null;
-    if (releaseHardware && this.recorder.isDevicesReady()) {
-      this.recorder.releaseDevices();
-    }
+    const shouldResumeRehearsal =
+      returnToRehearsal && !releaseHardware && this.recorder.isDevicesReady();
+    const clearMutator = () => {
+      this.countdownRemaining = null;
+      if (releaseHardware) {
+        this.isStudioRehearsal = false;
+        this.prompter.requestRecordingWakeLock(false);
+        if (this.recorder.isDevicesReady()) {
+          this.recorder.releaseDevices();
+        }
+      } else if (shouldResumeRehearsal) {
+        this.isStudioRehearsal = true;
+      }
+    };
+
     if (reRender) {
-      this.render();
+      this.rerenderPreservingReadingState(clearMutator);
+    } else {
+      clearMutator();
     }
   }
 
   private beginActualRecording(isTrustedFlow: boolean): void {
     const proj = this.getActiveProject();
     const block = this.getSelectedBlock(proj);
+    const wasInLiveReader =
+      this.tab === "studio" &&
+      (this.isStudioRehearsal || this.countdownRemaining !== null || this.recorder.isRecording());
+    const anchorOffset = this.getReadingAnchorOffsetPx(proj);
+    const bookmark =
+      wasInLiveReader && this.recordFromCurrentPosition
+        ? this.prompter.captureLogicalPosition(anchorOffset)
+        : null;
+
+    if (this.countdownInterval !== null) {
+      clearInterval(this.countdownInterval);
+      this.countdownInterval = null;
+    }
+    this.countdownRemaining = null;
+    this.isStudioRehearsal = false;
+
     try {
       const started = this.recorder.startRecording(isTrustedFlow);
       const takeId = generateId("take");
@@ -2024,6 +2318,12 @@ export class OpenPrompterApp {
       this.prompter.requestRecordingWakeLock(true);
       this.startRecordingClock();
       this.render();
+
+      if (bookmark) {
+        this.prompter.restoreLogicalPosition(bookmark, this.getReadingAnchorOffsetPx(proj));
+      } else {
+        this.prompter.reset();
+      }
 
       if (proj.recordingConfig.autoScrollOnRecord) {
         this.prompter.setSpeed(proj.teleprompter.scrollSpeedPxPerSec);
@@ -2077,10 +2377,19 @@ export class OpenPrompterApp {
     this.prompterGuideEl = null;
     this.prompterScrollerEl = null;
     this.mcpStatusMountEl = null;
+    this.liveSpeedSliders = [];
+    this.liveSpeedBadges = [];
+    this.liveEffectiveWpmBadges = [];
+    this.liveFontSliders = [];
+    this.liveFontBadges = [];
+    this.liveCompactCheckboxes = [];
+    this.liveRecordFromCurrentCheckboxes = [];
+    this.studioSampleTextEl = null;
 
     const proj = this.getActiveProject();
     const concreteMode = this.resolveConcreteLayoutMode(proj.teleprompter.layoutMode);
-    const isBusyRecording = this.recorder.isRecording() || this.countdownRemaining !== null;
+    const isBusyRecording =
+      this.isStudioRehearsal || this.recorder.isRecording() || this.countdownRemaining !== null;
     const isImmersiveSoloPrompter = this.tab === "prompter" && concreteMode !== "standard";
     const hideGlobalHeader = isBusyRecording || isImmersiveSoloPrompter;
 
@@ -2118,6 +2427,7 @@ export class OpenPrompterApp {
     );
 
     this.root.replaceChildren(shell);
+    this.syncAllLiveReadingControls();
     this.reportLiveSessionTelemetry();
   }
 
@@ -2787,7 +3097,8 @@ export class OpenPrompterApp {
                 }
               }
             }
-          })
+          }),
+          h("small", { className: "field-hint", text: t(this.locale, "wpmDurationHint") })
         )
       ),
       h(
@@ -3028,11 +3339,336 @@ export class OpenPrompterApp {
     );
   }
 
+  private buildQuickReadingHudControls(
+    prefs: TeleprompterPreferences,
+    variant: "stacked" | "inline" | "mobile-font-only"
+  ): HTMLElement {
+    const fontValueEl = h("span", {
+      className: "hud-quick-value",
+      dataset: { testid: "hud-font-value" },
+      text: `${Math.round(prefs.fontSizePx)}px`
+    });
+    this.liveFontBadges.push(fontValueEl);
+
+    const fontDecBtn = h("button", {
+      className: "stepper-btn",
+      attrs: {
+        type: "button",
+        title: t(this.locale, "fontDecAria"),
+        "aria-label": t(this.locale, "fontDecAria")
+      },
+      dataset: { testid: "hud-font-dec-btn" },
+      text: "A−",
+      on: {
+        click: () => {
+          const cur = this.getActiveProject().teleprompter.fontSizePx;
+          this.applyLiveTeleprompterPrefs({ fontSizePx: this.stepFontSize(cur, -1) });
+        }
+      }
+    });
+
+    const fontIncBtn = h("button", {
+      className: "stepper-btn",
+      attrs: {
+        type: "button",
+        title: t(this.locale, "fontIncAria"),
+        "aria-label": t(this.locale, "fontIncAria")
+      },
+      dataset: { testid: "hud-font-inc-btn" },
+      text: "A+",
+      on: {
+        click: () => {
+          const cur = this.getActiveProject().teleprompter.fontSizePx;
+          this.applyLiveTeleprompterPrefs({ fontSizePx: this.stepFontSize(cur, 1) });
+        }
+      }
+    });
+
+    if (variant === "mobile-font-only") {
+      return h(
+        "div",
+        {
+          className: "hud-quick-reading-row inline",
+          dataset: { testid: "hud-quick-reading-controls" }
+        },
+        fontDecBtn,
+        fontIncBtn
+      );
+    }
+
+    const speedValueEl = h("span", {
+      className: "hud-quick-value",
+      dataset: { testid: "hud-speed-value" },
+      text: `${Math.round(prefs.scrollSpeedPxPerSec)} px/s`
+    });
+    this.liveSpeedBadges.push(speedValueEl);
+
+    const speedDecBtn = h("button", {
+      className: "stepper-btn",
+      attrs: {
+        type: "button",
+        title: t(this.locale, "speedDecAria"),
+        "aria-label": t(this.locale, "speedDecAria")
+      },
+      dataset: { testid: "hud-speed-dec-btn" },
+      text: "−",
+      on: {
+        click: () => {
+          const cur = this.getActiveProject().teleprompter.scrollSpeedPxPerSec;
+          this.applyLiveTeleprompterPrefs({
+            scrollSpeedPxPerSec: this.stepProportionalSpeed(cur, -1)
+          });
+        }
+      }
+    });
+
+    const speedIncBtn = h("button", {
+      className: "stepper-btn",
+      attrs: {
+        type: "button",
+        title: t(this.locale, "speedIncAria"),
+        "aria-label": t(this.locale, "speedIncAria")
+      },
+      dataset: { testid: "hud-speed-inc-btn" },
+      text: "+",
+      on: {
+        click: () => {
+          const cur = this.getActiveProject().teleprompter.scrollSpeedPxPerSec;
+          this.applyLiveTeleprompterPrefs({
+            scrollSpeedPxPerSec: this.stepProportionalSpeed(cur, 1)
+          });
+        }
+      }
+    });
+
+    if (variant === "inline") {
+      return h(
+        "div",
+        {
+          className: "toolbar-row",
+          dataset: { testid: "hud-quick-reading-controls" }
+        },
+        h(
+          "div",
+          { className: "hud-quick-reading-row inline" },
+          fontDecBtn,
+          fontValueEl,
+          fontIncBtn
+        ),
+        h(
+          "div",
+          { className: "hud-quick-reading-row inline" },
+          speedDecBtn,
+          speedValueEl,
+          speedIncBtn
+        )
+      );
+    }
+
+    return h(
+      "div",
+      {
+        className: "hud-quick-reading-group",
+        dataset: { testid: "hud-quick-reading-controls" }
+      },
+      h("div", { className: "hud-quick-reading-row" }, fontDecBtn, fontValueEl, fontIncBtn),
+      h("div", { className: "hud-quick-reading-row" }, speedDecBtn, speedValueEl, speedIncBtn)
+    );
+  }
+
+  private renderStudioReadingQuickCard(proj: Project): HTMLElement {
+    const prefs = proj.teleprompter;
+    const speedBadge = h("strong", {
+      dataset: { testid: "studio-speed-value" },
+      text: `${Math.round(prefs.scrollSpeedPxPerSec)} px/s`
+    });
+    this.liveSpeedBadges.push(speedBadge);
+
+    const wpmBadge = h("span", {
+      className: "pace-subpill",
+      dataset: { testid: "studio-effective-wpm" },
+      text: this.formatEffectiveWpmLabel(proj)
+    });
+    this.liveEffectiveWpmBadges.push(wpmBadge);
+
+    const studioSpeedSlider = h("input", {
+      attrs: {
+        type: "range",
+        min: 4,
+        max: 160,
+        step: 1,
+        value: Math.round(prefs.scrollSpeedPxPerSec),
+        "aria-label": t(this.locale, "prompterSpeed")
+      },
+      dataset: { testid: "studio-speed-slider" },
+      on: {
+        input: (ev) => {
+          const v = Number((ev.target as HTMLInputElement).value);
+          this.applyLiveTeleprompterPrefs({ scrollSpeedPxPerSec: v });
+        }
+      }
+    });
+    this.liveSpeedSliders.push(studioSpeedSlider);
+
+    const fontBadge = h("strong", {
+      dataset: { testid: "studio-fontsize-value" },
+      text: `${Math.round(prefs.fontSizePx)}px`
+    });
+    this.liveFontBadges.push(fontBadge);
+
+    const studioFontSlider = h("input", {
+      attrs: {
+        type: "range",
+        min: 18,
+        max: 84,
+        step: 1,
+        value: Math.round(prefs.fontSizePx),
+        "aria-label": t(this.locale, "prompterFontSize")
+      },
+      dataset: { testid: "studio-fontsize-slider" },
+      on: {
+        input: (ev) => {
+          const v = Number((ev.target as HTMLInputElement).value);
+          this.applyLiveTeleprompterPrefs({ fontSizePx: v });
+        }
+      }
+    });
+    this.liveFontSliders.push(studioFontSlider);
+
+    const firstSpokenLine =
+      proj.script.blocks.flatMap((b) => b.paragraphs).find((p) => p.trim().length > 0) ??
+      t(this.locale, "studioReadingSampleFallback");
+
+    const sampleLineEl = h("p", {
+      className: "studio-reading-sample",
+      attrs: {
+        style: `font-size: ${prefs.fontSizePx}px; line-height: ${prefs.lineHeight};`
+      },
+      dataset: { testid: "studio-font-sample" },
+      text: firstSpokenLine
+    });
+    this.studioSampleTextEl = sampleLineEl;
+
+    return h(
+      "div",
+      { className: "studio-reading-box", dataset: { testid: "studio-reading-quick-card" } },
+      h("strong", {
+        attrs: { style: "font-size: 13px;" },
+        text: t(this.locale, "studioReadingHeading")
+      }),
+      h(
+        "div",
+        { className: "toolbar-row" },
+        h(
+          "div",
+          { className: "slider-inline" },
+          h("span", { text: t(this.locale, "prompterSpeed") }),
+          h("button", {
+            className: "stepper-btn",
+            attrs: {
+              type: "button",
+              title: t(this.locale, "speedDecAria"),
+              "aria-label": t(this.locale, "speedDecAria")
+            },
+            dataset: { testid: "studio-speed-dec-btn" },
+            text: "−",
+            on: {
+              click: () => {
+                const cur = this.getActiveProject().teleprompter.scrollSpeedPxPerSec;
+                this.applyLiveTeleprompterPrefs({
+                  scrollSpeedPxPerSec: this.stepProportionalSpeed(cur, -1)
+                });
+              }
+            }
+          }),
+          studioSpeedSlider,
+          h("button", {
+            className: "stepper-btn",
+            attrs: {
+              type: "button",
+              title: t(this.locale, "speedIncAria"),
+              "aria-label": t(this.locale, "speedIncAria")
+            },
+            dataset: { testid: "studio-speed-inc-btn" },
+            text: "+",
+            on: {
+              click: () => {
+                const cur = this.getActiveProject().teleprompter.scrollSpeedPxPerSec;
+                this.applyLiveTeleprompterPrefs({
+                  scrollSpeedPxPerSec: this.stepProportionalSpeed(cur, 1)
+                });
+              }
+            }
+          }),
+          speedBadge,
+          wpmBadge
+        ),
+        h(
+          "div",
+          { className: "slider-inline" },
+          h("span", { text: t(this.locale, "prompterFontSize") }),
+          h("button", {
+            className: "stepper-btn",
+            attrs: {
+              type: "button",
+              title: t(this.locale, "fontDecAria"),
+              "aria-label": t(this.locale, "fontDecAria")
+            },
+            dataset: { testid: "studio-font-dec-btn" },
+            text: "A−",
+            on: {
+              click: () => {
+                const cur = this.getActiveProject().teleprompter.fontSizePx;
+                this.applyLiveTeleprompterPrefs({ fontSizePx: this.stepFontSize(cur, -1) });
+              }
+            }
+          }),
+          studioFontSlider,
+          h("button", {
+            className: "stepper-btn",
+            attrs: {
+              type: "button",
+              title: t(this.locale, "fontIncAria"),
+              "aria-label": t(this.locale, "fontIncAria")
+            },
+            dataset: { testid: "studio-font-inc-btn" },
+            text: "A+",
+            on: {
+              click: () => {
+                const cur = this.getActiveProject().teleprompter.fontSizePx;
+                this.applyLiveTeleprompterPrefs({ fontSizePx: this.stepFontSize(cur, 1) });
+              }
+            }
+          }),
+          fontBadge
+        )
+      ),
+      h("div", { className: "studio-reading-sample-wrap" }, sampleLineEl)
+    );
+  }
+
   private renderTeleprompterToolbar(proj: Project, includePlayButtons: boolean): HTMLElement {
     const prefs = proj.teleprompter;
     const concrete = this.resolveConcreteLayoutMode(prefs.layoutMode);
-    const speedValueSpan = h("strong", { text: `${prefs.scrollSpeedPxPerSec}` });
-    const fontValueSpan = h("strong", { text: `${prefs.fontSizePx}px` });
+    const speedValueSpan = h("strong", {
+      dataset: { testid: "prompter-speed-value" },
+      text: `${Math.round(prefs.scrollSpeedPxPerSec)} px/s`
+    });
+    this.liveSpeedBadges.push(speedValueSpan);
+
+    const effectiveWpmSpan = h("span", {
+      className: "pace-subpill",
+      dataset: { testid: "prompter-effective-wpm" },
+      text: this.formatEffectiveWpmLabel(proj)
+    });
+    this.liveEffectiveWpmBadges.push(effectiveWpmSpan);
+
+    const fontValueSpan = h("strong", {
+      dataset: { testid: "prompter-fontsize-value" },
+      text: `${Math.round(prefs.fontSizePx)}px`
+    });
+    this.liveFontBadges.push(fontValueSpan);
+
     const lhValueSpan = h("strong", { text: prefs.lineHeight.toFixed(2) });
     const widthValueSpan = h("strong", { text: `${prefs.readingWidthPercent}%` });
     const guidePosValueSpan = h("strong", { text: `${prefs.guideTopPercent}%` });
@@ -3174,45 +3810,131 @@ export class OpenPrompterApp {
         })
       ),
       blockPickerSelect,
-      h(
-        "label",
-        { className: "slider-inline" },
-        t(this.locale, "prompterSpeed"),
-        h("input", {
+      (() => {
+        const speedSlider = h("input", {
           attrs: {
             type: "range",
             min: 4,
             max: 160,
-            value: prefs.scrollSpeedPxPerSec
+            step: 1,
+            value: Math.round(prefs.scrollSpeedPxPerSec),
+            "aria-label": t(this.locale, "prompterSpeed")
           },
           dataset: { testid: "prompter-speed-slider" },
           on: {
             input: (ev) => {
               const v = Number((ev.target as HTMLInputElement).value);
-              speedValueSpan.textContent = String(v);
               this.applyLiveTeleprompterPrefs({ scrollSpeedPxPerSec: v });
             }
           }
-        }),
-        speedValueSpan
-      ),
-      h(
-        "label",
-        { className: "slider-inline" },
-        t(this.locale, "prompterFontSize"),
-        h("input", {
-          attrs: { type: "range", min: 18, max: 84, value: prefs.fontSizePx },
+        });
+        this.liveSpeedSliders.push(speedSlider);
+
+        return h(
+          "div",
+          { className: "slider-inline" },
+          h("span", { text: t(this.locale, "prompterSpeed") }),
+          h("button", {
+            className: "stepper-btn",
+            attrs: {
+              type: "button",
+              title: t(this.locale, "speedDecAria"),
+              "aria-label": t(this.locale, "speedDecAria")
+            },
+            dataset: { testid: "prompter-speed-dec-btn" },
+            text: "−",
+            on: {
+              click: () => {
+                const cur = this.getActiveProject().teleprompter.scrollSpeedPxPerSec;
+                this.applyLiveTeleprompterPrefs({
+                  scrollSpeedPxPerSec: this.stepProportionalSpeed(cur, -1)
+                });
+              }
+            }
+          }),
+          speedSlider,
+          h("button", {
+            className: "stepper-btn",
+            attrs: {
+              type: "button",
+              title: t(this.locale, "speedIncAria"),
+              "aria-label": t(this.locale, "speedIncAria")
+            },
+            dataset: { testid: "prompter-speed-inc-btn" },
+            text: "+",
+            on: {
+              click: () => {
+                const cur = this.getActiveProject().teleprompter.scrollSpeedPxPerSec;
+                this.applyLiveTeleprompterPrefs({
+                  scrollSpeedPxPerSec: this.stepProportionalSpeed(cur, 1)
+                });
+              }
+            }
+          }),
+          speedValueSpan,
+          effectiveWpmSpan
+        );
+      })(),
+      (() => {
+        const fontSlider = h("input", {
+          attrs: {
+            type: "range",
+            min: 18,
+            max: 84,
+            step: 1,
+            value: Math.round(prefs.fontSizePx),
+            "aria-label": t(this.locale, "prompterFontSize")
+          },
           dataset: { testid: "prompter-fontsize-slider" },
           on: {
             input: (ev) => {
               const v = Number((ev.target as HTMLInputElement).value);
-              fontValueSpan.textContent = `${v}px`;
               this.applyLiveTeleprompterPrefs({ fontSizePx: v });
             }
           }
-        }),
-        fontValueSpan
-      ),
+        });
+        this.liveFontSliders.push(fontSlider);
+
+        return h(
+          "div",
+          { className: "slider-inline" },
+          h("span", { text: t(this.locale, "prompterFontSize") }),
+          h("button", {
+            className: "stepper-btn",
+            attrs: {
+              type: "button",
+              title: t(this.locale, "fontDecAria"),
+              "aria-label": t(this.locale, "fontDecAria")
+            },
+            dataset: { testid: "prompter-font-dec-btn" },
+            text: "A−",
+            on: {
+              click: () => {
+                const cur = this.getActiveProject().teleprompter.fontSizePx;
+                this.applyLiveTeleprompterPrefs({ fontSizePx: this.stepFontSize(cur, -1) });
+              }
+            }
+          }),
+          fontSlider,
+          h("button", {
+            className: "stepper-btn",
+            attrs: {
+              type: "button",
+              title: t(this.locale, "fontIncAria"),
+              "aria-label": t(this.locale, "fontIncAria")
+            },
+            dataset: { testid: "prompter-font-inc-btn" },
+            text: "A+",
+            on: {
+              click: () => {
+                const cur = this.getActiveProject().teleprompter.fontSizePx;
+                this.applyLiveTeleprompterPrefs({ fontSizePx: this.stepFontSize(cur, 1) });
+              }
+            }
+          }),
+          fontValueSpan
+        );
+      })(),
       h(
         "label",
         { className: "slider-inline" },
@@ -3252,7 +3974,12 @@ export class OpenPrompterApp {
             input: (ev) => {
               const v = Number((ev.target as HTMLInputElement).value);
               widthValueSpan.textContent = `${v}%`;
-              this.applyLiveTeleprompterPrefs({ readingWidthPercent: v });
+              const wasCompact = this.getActiveProject().teleprompter.compactReadingMode;
+              this.applyLiveTeleprompterPrefs(
+                wasCompact
+                  ? { readingWidthPercent: v, compactReadingMode: false }
+                  : { readingWidthPercent: v }
+              );
             }
           }
         }),
@@ -3418,10 +4145,8 @@ export class OpenPrompterApp {
           }),
           t(this.locale, "previewShowLabel")
         ),
-      h(
-        "label",
-        { className: "check-field" },
-        h("input", {
+      (() => {
+        const compactCheckbox = h("input", {
           attrs: { type: "checkbox", checked: prefs.compactReadingMode },
           dataset: { testid: "prompter-compact-toggle" },
           on: {
@@ -3431,9 +4156,15 @@ export class OpenPrompterApp {
               });
             }
           }
-        }),
-        t(this.locale, "prompterCompactMode")
-      ),
+        });
+        this.liveCompactCheckboxes.push(compactCheckbox);
+        return h(
+          "label",
+          { className: "check-field" },
+          compactCheckbox,
+          t(this.locale, "prompterCompactMode")
+        );
+      })(),
       h(
         "label",
         { className: "check-field" },
@@ -3623,6 +4354,8 @@ export class OpenPrompterApp {
     const prefs = proj.teleprompter;
     const cfg = proj.recordingConfig;
     const inCountdown = isRecordingContext && this.countdownRemaining !== null;
+    const inRehearsal =
+      isRecordingContext && this.isStudioRehearsal && !this.recorder.isRecording() && !inCountdown;
     const isLandscape = this.isLandscapeViewport();
 
     if (isRecordingContext) {
@@ -3729,9 +4462,11 @@ export class OpenPrompterApp {
           const nextCollapsed = !dockPanel.hidden;
           dockPanel.hidden = nextCollapsed;
           dockToggleBtn.setAttribute("aria-expanded", nextCollapsed ? "false" : "true");
-          dockToggleBtn.textContent = nextCollapsed
-            ? t(this.locale, "showRecordingControlsBtn")
-            : t(this.locale, "hideRecordingControlsBtn");
+          if (dockToggleBtn.dataset.compactIcon !== "1") {
+            dockToggleBtn.textContent = nextCollapsed
+              ? t(this.locale, "showRecordingControlsBtn")
+              : t(this.locale, "hideRecordingControlsBtn");
+          }
           this.applyLiveTeleprompterPrefs({ recordingControlsCollapsed: nextCollapsed });
         }
       }
@@ -3776,17 +4511,44 @@ export class OpenPrompterApp {
 
     // Distribución específica Modo Celular (vertical vs horizontal)
     if (concrete === "mobile") {
+      const compactMobileRehearsalDock = !isLandscape && inRehearsal;
+      if (compactMobileRehearsalDock && scrollBtn) {
+        scrollBtn.dataset.compactIcon = "1";
+        scrollBtn.textContent = this.prompter.isScrolling() ? "⏸" : "▶";
+        scrollBtn.setAttribute(
+          "aria-label",
+          this.prompter.isScrolling()
+            ? t(this.locale, "prompterPause")
+            : t(this.locale, "prompterStart")
+        );
+      }
+      if (compactMobileRehearsalDock) {
+        dockToggleBtn.dataset.compactIcon = "1";
+        dockToggleBtn.textContent = "⚙";
+        dockToggleBtn.setAttribute(
+          "aria-label",
+          isCollapsedInitially
+            ? t(this.locale, "showRecordingControlsBtn")
+            : t(this.locale, "hideRecordingControlsBtn")
+        );
+      }
+
       const showVideoPreview = isRecordingContext && cfg.mode !== "audio" && prefs.showPreview;
+      const previewToggleLabel = prefs.showPreview
+        ? t(this.locale, "previewHideBtn")
+        : t(this.locale, "previewShowBtn");
       const previewToggleBtn =
         isRecordingContext &&
         cfg.mode !== "audio" &&
         h("button", {
           className: "btn sm ghost",
-          attrs: { type: "button" },
+          attrs: {
+            type: "button",
+            "aria-label": previewToggleLabel,
+            title: previewToggleLabel
+          },
           dataset: { testid: "mobile-preview-toggle-btn" },
-          text: prefs.showPreview
-            ? t(this.locale, "previewHideBtn")
-            : t(this.locale, "previewShowBtn"),
+          text: compactMobileRehearsalDock ? (prefs.showPreview ? "👁" : "👁‍🗨") : previewToggleLabel,
           on: {
             click: () => {
               this.rerenderPreservingReadingState(() => {
@@ -3796,7 +4558,7 @@ export class OpenPrompterApp {
           }
         });
 
-      const stopOrBackBtn = isRecordingContext
+      const primaryRecordOrStopBtn = isRecordingContext
         ? inCountdown
           ? h("button", {
               className: "btn sm danger",
@@ -3804,13 +4566,26 @@ export class OpenPrompterApp {
               text: t(this.locale, "cancelCountdownBtn"),
               on: { click: () => this.cancelCountdown() }
             })
-          : h("button", {
-              className: "btn sm danger",
-              attrs: { type: "button" },
-              dataset: { testid: "stop-recording-btn" },
-              text: t(this.locale, "stopRecordBtn"),
-              on: { click: () => this.recorder.stopRecording() }
-            })
+          : inRehearsal
+            ? h("button", {
+                className: "btn sm danger",
+                attrs: {
+                  type: "button",
+                  "aria-label": t(this.locale, "startRecordBtn")
+                },
+                dataset: { testid: "start-recording-btn" },
+                text: isLandscape
+                  ? t(this.locale, "startRecordBtn")
+                  : t(this.locale, "startRecordShortBtn"),
+                on: { click: (ev) => this.handleStartRecordingButton(ev) }
+              })
+            : h("button", {
+                className: "btn sm danger",
+                attrs: { type: "button" },
+                dataset: { testid: "stop-recording-btn" },
+                text: t(this.locale, "stopRecordBtn"),
+                on: { click: () => this.recorder.stopRecording() }
+              })
         : h("button", {
             className: "btn sm ghost",
             attrs: { type: "button" },
@@ -3853,24 +4628,43 @@ export class OpenPrompterApp {
                   this.sharedPreviewCanvas
                 ),
               isRecordingContext &&
-                h(
-                  "div",
-                  { className: "floating-rec-mini" },
-                  h("span", { className: "rec-dot", attrs: { "aria-hidden": "true" } }),
-                  h("span", { text: "REC" }),
-                  !inCountdown && clockSpan
-                ),
+                (inRehearsal
+                  ? h(
+                      "div",
+                      {
+                        className: "floating-rehearsal-mini",
+                        dataset: { testid: "rehearsal-mode-badge" }
+                      },
+                      h("span", { className: "rehearsal-dot", attrs: { "aria-hidden": "true" } }),
+                      h("span", { text: t(this.locale, "rehearsalShortBadge") })
+                    )
+                  : h(
+                      "div",
+                      { className: "floating-rec-mini" },
+                      h("span", { className: "rec-dot", attrs: { "aria-hidden": "true" } }),
+                      h("span", { text: "REC" }),
+                      !inCountdown && clockSpan
+                    )),
               isRecordingContext &&
                 (modeUsesMicrophone(cfg.mode) ||
                   (isScreenCaptureMode(cfg.mode) && cfg.captureSystemAudio)) &&
                 h("div", { className: "mic-meter-track" }, micFill),
+              inRehearsal &&
+                h("button", {
+                  className: "btn sm ghost",
+                  attrs: { type: "button" },
+                  dataset: { testid: "exit-rehearsal-btn" },
+                  text: t(this.locale, "exitRehearsalBtn"),
+                  on: { click: () => this.exitRehearsalMode() }
+                }),
               this.buildLayoutModeSelectNode(prefs.layoutMode, "live-layout-select")
             ),
             h(
               "div",
               { className: "blocks-stack", attrs: { style: "gap: 6px; margin: 0;" } },
               scrollBtn,
-              !isRecordingContext &&
+              !inCountdown && this.buildQuickReadingHudControls(prefs, "stacked"),
+              (!isRecordingContext || inRehearsal) &&
                 h("button", {
                   className: "btn sm",
                   attrs: { type: "button" },
@@ -3881,7 +4675,8 @@ export class OpenPrompterApp {
               previewToggleBtn,
               floatingCamQuickBtn,
               !inCountdown && dockToggleBtn,
-              stopOrBackBtn
+              inRehearsal && this.buildRecordFromCurrentPosToggle(),
+              primaryRecordOrStopBtn
             )
           )
         );
@@ -3917,31 +4712,91 @@ export class OpenPrompterApp {
             { className: "recording-bottom-dock", dataset: { testid: "recording-bottom-dock" } },
             dockPanel
           ),
-        h(
-          "div",
-          { className: "mobile-touch-dock", dataset: { testid: "mobile-touch-dock" } },
-          isRecordingContext
-            ? h(
+        inRehearsal
+          ? h(
+              "div",
+              {
+                className: "mobile-touch-dock is-stacked",
+                dataset: { testid: "mobile-touch-dock" }
+              },
+              h(
                 "div",
-                { className: "floating-rec-mini" },
-                h("span", { className: "rec-dot", attrs: { "aria-hidden": "true" } }),
-                !inCountdown && clockSpan
+                { className: "mobile-dock-row" },
+                h("button", {
+                  className: "btn sm ghost",
+                  attrs: { type: "button" },
+                  dataset: { testid: "exit-rehearsal-btn" },
+                  text: t(this.locale, "exitRehearsalBtn"),
+                  on: { click: () => this.exitRehearsalMode() }
+                }),
+                h(
+                  "div",
+                  {
+                    className: "floating-rehearsal-mini",
+                    dataset: { testid: "rehearsal-mode-badge" }
+                  },
+                  h("span", { className: "rehearsal-dot", attrs: { "aria-hidden": "true" } }),
+                  h("span", { text: t(this.locale, "rehearsalShortBadge") })
+                ),
+                (modeUsesMicrophone(cfg.mode) ||
+                  (isScreenCaptureMode(cfg.mode) && cfg.captureSystemAudio)) &&
+                  h(
+                    "div",
+                    {
+                      className: "mic-meter-track",
+                      attrs: { style: "width: 44px; flex: 0 0 44px;" }
+                    },
+                    micFill
+                  ),
+                this.buildRecordFromCurrentPosToggle()
+              ),
+              h(
+                "div",
+                { className: "mobile-dock-row" },
+                scrollBtn,
+                h("button", {
+                  className: "btn sm",
+                  attrs: {
+                    type: "button",
+                    "aria-label": t(this.locale, "prompterReset")
+                  },
+                  dataset: { testid: "prompter-reset-btn" },
+                  text: "↺",
+                  on: { click: () => this.prompter.reset() }
+                }),
+                this.buildQuickReadingHudControls(prefs, "mobile-font-only"),
+                previewToggleBtn,
+                floatingCamQuickBtn,
+                dockToggleBtn,
+                primaryRecordOrStopBtn
               )
-            : stopOrBackBtn,
-          scrollBtn,
-          !isRecordingContext &&
-            h("button", {
-              className: "btn sm",
-              attrs: { type: "button" },
-              dataset: { testid: "prompter-reset-btn" },
-              text: "↺",
-              on: { click: () => this.prompter.reset() }
-            }),
-          previewToggleBtn,
-          floatingCamQuickBtn,
-          !inCountdown && dockToggleBtn,
-          isRecordingContext && stopOrBackBtn
-        )
+            )
+          : h(
+              "div",
+              { className: "mobile-touch-dock", dataset: { testid: "mobile-touch-dock" } },
+              isRecordingContext
+                ? h(
+                    "div",
+                    { className: "floating-rec-mini" },
+                    h("span", { className: "rec-dot", attrs: { "aria-hidden": "true" } }),
+                    !inCountdown && clockSpan
+                  )
+                : primaryRecordOrStopBtn,
+              scrollBtn,
+              !isRecordingContext &&
+                h("button", {
+                  className: "btn sm",
+                  attrs: { type: "button" },
+                  dataset: { testid: "prompter-reset-btn" },
+                  text: "↺",
+                  on: { click: () => this.prompter.reset() }
+                }),
+              !inCountdown && this.buildQuickReadingHudControls(prefs, "mobile-font-only"),
+              previewToggleBtn,
+              floatingCamQuickBtn,
+              !inCountdown && dockToggleBtn,
+              isRecordingContext && primaryRecordOrStopBtn
+            )
       );
     }
 
@@ -3966,29 +4821,58 @@ export class OpenPrompterApp {
           this.sharedPreviewCanvas
         ),
       isRecordingContext
-        ? h(
-            "div",
-            { className: "floating-pill-card" },
-            h(
+        ? inRehearsal
+          ? h(
               "div",
-              { className: "floating-rec-mini" },
-              h("span", { className: "rec-dot", attrs: { "aria-hidden": "true" } }),
-              h("span", {
-                text: inCountdown
-                  ? `${this.countdownRemaining}s`
-                  : t(this.locale, "recordingActiveLabel")
-              }),
-              !inCountdown && clockSpan
-            ),
-            (modeUsesMicrophone(cfg.mode) ||
-              (isScreenCaptureMode(cfg.mode) && cfg.captureSystemAudio)) &&
+              { className: "floating-pill-card" },
               h(
                 "div",
-                { className: "mic-meter-track", attrs: { style: "width: 118px;" } },
-                micFill
+                {
+                  className: "floating-rehearsal-mini",
+                  dataset: { testid: "rehearsal-mode-badge" }
+                },
+                h("span", { className: "rehearsal-dot", attrs: { "aria-hidden": "true" } }),
+                h("span", { text: t(this.locale, "rehearsalModeBadge") })
               ),
-            this.wakeLockPillEl
-          )
+              (modeUsesMicrophone(cfg.mode) ||
+                (isScreenCaptureMode(cfg.mode) && cfg.captureSystemAudio)) &&
+                h(
+                  "div",
+                  { className: "mic-meter-track", attrs: { style: "width: 118px;" } },
+                  micFill
+                ),
+              this.wakeLockPillEl,
+              h("button", {
+                className: "btn sm ghost",
+                attrs: { type: "button" },
+                dataset: { testid: "exit-rehearsal-btn" },
+                text: t(this.locale, "exitRehearsalBtn"),
+                on: { click: () => this.exitRehearsalMode() }
+              })
+            )
+          : h(
+              "div",
+              { className: "floating-pill-card" },
+              h(
+                "div",
+                { className: "floating-rec-mini" },
+                h("span", { className: "rec-dot", attrs: { "aria-hidden": "true" } }),
+                h("span", {
+                  text: inCountdown
+                    ? `${this.countdownRemaining}s`
+                    : t(this.locale, "recordingActiveLabel")
+                }),
+                !inCountdown && clockSpan
+              ),
+              (modeUsesMicrophone(cfg.mode) ||
+                (isScreenCaptureMode(cfg.mode) && cfg.captureSystemAudio)) &&
+                h(
+                  "div",
+                  { className: "mic-meter-track", attrs: { style: "width: 118px;" } },
+                  micFill
+                ),
+              this.wakeLockPillEl
+            )
         : h(
             "div",
             { className: "floating-pill-card" },
@@ -4020,7 +4904,11 @@ export class OpenPrompterApp {
           !inCountdown &&
             h("button", {
               className: "btn sm",
-              attrs: { type: "button" },
+              attrs: {
+                type: "button",
+                title: t(this.locale, "prompterReset"),
+                "aria-label": t(this.locale, "prompterReset")
+              },
               dataset: { testid: "prompter-reset-btn" },
               text: "↺",
               on: { click: () => this.prompter.reset() }
@@ -4037,6 +4925,7 @@ export class OpenPrompterApp {
             on: { click: () => void this.toggleFullscreen() }
           })
         ),
+        !inCountdown && this.buildQuickReadingHudControls(prefs, "stacked"),
         floatingCamQuickBtn,
         concrete === "hardware" &&
           h("button", {
@@ -4055,6 +4944,7 @@ export class OpenPrompterApp {
               }
             }
           }),
+        inRehearsal && this.buildRecordFromCurrentPosToggle(),
         isRecordingContext &&
           (inCountdown
             ? h("button", {
@@ -4063,13 +4953,21 @@ export class OpenPrompterApp {
                 text: t(this.locale, "cancelCountdownBtn"),
                 on: { click: () => this.cancelCountdown() }
               })
-            : h("button", {
-                className: "btn sm danger",
-                attrs: { type: "button" },
-                dataset: { testid: "stop-recording-btn" },
-                text: t(this.locale, "stopRecordBtn"),
-                on: { click: () => this.recorder.stopRecording() }
-              }))
+            : inRehearsal
+              ? h("button", {
+                  className: "btn sm danger rehearsal-record-cta",
+                  attrs: { type: "button" },
+                  dataset: { testid: "start-recording-btn" },
+                  text: t(this.locale, "startRecordBtn"),
+                  on: { click: (ev) => this.handleStartRecordingButton(ev) }
+                })
+              : h("button", {
+                  className: "btn sm danger",
+                  attrs: { type: "button" },
+                  dataset: { testid: "stop-recording-btn" },
+                  text: t(this.locale, "stopRecordBtn"),
+                  on: { click: () => this.recorder.stopRecording() }
+                }))
       )
     );
 
@@ -4100,7 +4998,7 @@ export class OpenPrompterApp {
   // 4 & 5. ESTUDIO DE GRABACIÓN (CONFIGURACIÓN + HUD GRABACIÓN ACTIVA)
   // -------------------------------------------------------------------------
   private renderStudioView(proj: Project): HTMLElement {
-    if (this.recorder.isRecording() || this.countdownRemaining !== null) {
+    if (this.isStudioRehearsal || this.recorder.isRecording() || this.countdownRemaining !== null) {
       return this.renderActiveRecordingHud(proj);
     }
 
@@ -4506,6 +5404,7 @@ export class OpenPrompterApp {
                 ),
               modeUsesCamera(cfg.mode) && this.renderFloatingCameraControls(proj, false)
             ),
+          this.renderStudioReadingQuickCard(proj),
           h(
             "label",
             { className: "check-field" },
@@ -4555,11 +5454,11 @@ export class OpenPrompterApp {
               on: { click: () => void this.recorder.refreshDeviceList() }
             }),
             h("button", {
-              className: "btn success",
+              className: "btn primary",
               attrs: { type: "button", disabled: !this.recorder.isDevicesReady() },
-              dataset: { testid: "start-recording-btn" },
-              text: t(this.locale, "startRecordBtn"),
-              on: { click: (ev) => this.handleStartRecordingButton(ev) }
+              dataset: { testid: "prepare-recording-btn" },
+              text: t(this.locale, "prepareRecordBtn"),
+              on: { click: (ev) => this.handlePrepareRecordingButton(ev) }
             })
           )
         ),
@@ -4762,6 +5661,7 @@ export class OpenPrompterApp {
 
     const cfg = proj.recordingConfig;
     const inCountdown = this.countdownRemaining !== null;
+    const inRehearsal = this.isStudioRehearsal && !this.recorder.isRecording() && !inCountdown;
 
     const clockSpan = h("span", {
       text: this.formatRecordingClock(),
@@ -4857,9 +5757,11 @@ export class OpenPrompterApp {
           const nextCollapsed = !dockPanel.hidden;
           dockPanel.hidden = nextCollapsed;
           dockToggleBtn.setAttribute("aria-expanded", nextCollapsed ? "false" : "true");
-          dockToggleBtn.textContent = nextCollapsed
-            ? t(this.locale, "showRecordingControlsBtn")
-            : t(this.locale, "hideRecordingControlsBtn");
+          if (dockToggleBtn.dataset.compactIcon !== "1") {
+            dockToggleBtn.textContent = nextCollapsed
+              ? t(this.locale, "showRecordingControlsBtn")
+              : t(this.locale, "hideRecordingControlsBtn");
+          }
           this.applyLiveTeleprompterPrefs({ recordingControlsCollapsed: nextCollapsed });
         }
       }
@@ -4877,7 +5779,10 @@ export class OpenPrompterApp {
       { className: "active-recording-hud", dataset: { testid: "active-recording-hud" } },
       h(
         "div",
-        { className: "hud-top-strip", dataset: { testid: "hud-top-strip" } },
+        {
+          className: inRehearsal ? "hud-top-strip is-rehearsal" : "hud-top-strip",
+          dataset: { testid: "hud-top-strip" }
+        },
         h(
           "div",
           { className: "toolbar-row" },
@@ -4887,35 +5792,68 @@ export class OpenPrompterApp {
               { className: "hud-pip-slot", dataset: { testid: "hud-pip-slot" } },
               this.sharedPreviewCanvas
             ),
-          h(
-            "div",
-            { className: "rec-badge" },
-            h("span", { className: "rec-dot", attrs: { "aria-hidden": "true" } }),
-            h("span", {
-              text: inCountdown
-                ? `${t(this.locale, "recordingInCountdown")} ${this.countdownRemaining}s`
-                : t(this.locale, "recordingActiveLabel")
-            }),
-            !inCountdown && clockSpan
-          ),
+          inRehearsal
+            ? h(
+                "div",
+                { className: "rehearsal-badge", dataset: { testid: "rehearsal-mode-badge" } },
+                h("span", { className: "rehearsal-dot", attrs: { "aria-hidden": "true" } }),
+                h("span", { text: t(this.locale, "rehearsalModeBadge") })
+              )
+            : h(
+                "div",
+                { className: "rec-badge" },
+                h("span", { className: "rec-dot", attrs: { "aria-hidden": "true" } }),
+                h("span", {
+                  text: inCountdown
+                    ? `${t(this.locale, "recordingInCountdown")} ${this.countdownRemaining}s`
+                    : t(this.locale, "recordingActiveLabel")
+                }),
+                !inCountdown && clockSpan
+              ),
           (modeUsesMicrophone(cfg.mode) ||
             (isScreenCaptureMode(cfg.mode) && cfg.captureSystemAudio)) &&
             h("div", { className: "mic-meter-track", attrs: { style: "width: 90px;" } }, micFill),
+          inRehearsal &&
+            h("button", {
+              className: "btn sm ghost",
+              attrs: { type: "button" },
+              dataset: { testid: "exit-rehearsal-btn" },
+              text: t(this.locale, "exitRehearsalBtn"),
+              on: { click: () => this.exitRehearsalMode() }
+            }),
           this.wakeLockPillEl
         ),
         h(
           "div",
           { className: "toolbar-row" },
+          !inCountdown && this.buildQuickReadingHudControls(proj.teleprompter, "inline"),
           this.buildLayoutModeSelectNode(proj.teleprompter.layoutMode, "live-layout-select"),
           floatingCamQuickBtn,
           h("button", {
             className: "btn sm ghost",
-            attrs: { type: "button" },
+            attrs: {
+              type: "button",
+              title: t(this.locale, "prompterFullscreen"),
+              "aria-label": t(this.locale, "prompterFullscreen")
+            },
             dataset: { testid: "fullscreen-toggle-btn" },
             text: "⛶",
             on: { click: () => void this.toggleFullscreen() }
           }),
           hudScrollBtn,
+          !inCountdown &&
+            h("button", {
+              className: "btn sm",
+              attrs: {
+                type: "button",
+                title: t(this.locale, "prompterReset"),
+                "aria-label": t(this.locale, "prompterReset")
+              },
+              dataset: { testid: "prompter-reset-btn" },
+              text: "↺",
+              on: { click: () => this.prompter.reset() }
+            }),
+          inRehearsal && this.buildRecordFromCurrentPosToggle(),
           inCountdown
             ? h("button", {
                 className: "btn danger",
@@ -4923,13 +5861,21 @@ export class OpenPrompterApp {
                 text: t(this.locale, "cancelCountdownBtn"),
                 on: { click: () => this.cancelCountdown() }
               })
-            : h("button", {
-                className: "btn danger",
-                attrs: { type: "button" },
-                dataset: { testid: "stop-recording-btn" },
-                text: t(this.locale, "stopRecordBtn"),
-                on: { click: () => this.recorder.stopRecording() }
-              })
+            : inRehearsal
+              ? h("button", {
+                  className: "btn danger",
+                  attrs: { type: "button" },
+                  dataset: { testid: "start-recording-btn" },
+                  text: t(this.locale, "startRecordBtn"),
+                  on: { click: (ev) => this.handleStartRecordingButton(ev) }
+                })
+              : h("button", {
+                  className: "btn danger",
+                  attrs: { type: "button" },
+                  dataset: { testid: "stop-recording-btn" },
+                  text: t(this.locale, "stopRecordBtn"),
+                  on: { click: () => this.recorder.stopRecording() }
+                })
         )
       ),
       stage,
